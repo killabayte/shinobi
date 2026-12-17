@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import re
 
-from sources import clean, public_url, selection
+from sources import clean, public_url, selection, uncommitted
+
+KINDS = ("fact", "requirement", "risk", "alternative", "conflict", "assumption")
 
 
 def check_local(repos, sources):
@@ -19,6 +21,22 @@ def check_local(repos, sources):
     return list(dict.fromkeys(paths))
 
 
+def drifted(repos, sources):
+    """The local sources that no longer match what was pinned, without stopping at the first."""
+    stale, cache = [], {}
+    for key, old in sources.items():
+        if old["kind"] != "local":
+            continue
+        try:
+            data = selection(repos, old["repo"], old["path"], old["start"], old["end"], cache)
+        except (OSError, ValueError):
+            stale.append(key)
+            continue
+        if old["sha256"] != data["sha256"] or data["excerpt"] != old["excerpt"]:
+            stale.append(key)
+    return stale
+
+
 def external(key, item):
     if not re.fullmatch(r"[WPI][1-9]\d*", key):
         raise ValueError("Use W1, P1 or I1 for web, academic or internal evidence")
@@ -30,6 +48,10 @@ def external(key, item):
         raise ValueError("Source access date is in the future")
     if kind != "internal":
         public_url(result["locator"])
+        if item.get("quote") is not None:
+            result["quote"] = clean(item["quote"], "quote").strip()
+            if len(result["quote"]) > 400:
+                raise ValueError(f"Keep the quote of {key} within 400 characters")
     return result
 
 
@@ -56,17 +78,24 @@ def render(state, payload):
         raise ValueError("Supply at least one sourced finding")
     for item in findings:
         kind = item["kind"]
-        if kind not in ("fact", "risk", "alternative", "conflict", "assumption"):
-            raise ValueError("Unknown finding kind")
+        if kind not in KINDS:
+            raise ValueError("Use one of these finding kinds: " + ", ".join(KINDS))
         refs = item["refs"]
         if not isinstance(refs, list) or not refs:
             raise ValueError("Every finding needs references")
         for key in refs:
             if key in state["local"]:
-                sources[key] = state["local"][key]
+                sources[key] = dict(state["local"][key])
             if key not in sources:
                 raise ValueError(f"Unknown evidence ID {key}")
             used.add(key)
+        cited = {sources[key]["kind"] for key in refs}
+        if kind == "fact" and cited == {"user"}:
+            # The user's words alone state a requirement, not a fact. Relabel rather than refuse:
+            # callers such as Murakumo do not yet offer the kind.
+            kind = item["kind"] = "requirement"
+        if kind == "requirement" and "user" not in cited:
+            raise ValueError("A requirement cites the user turn that states it")
         if kind == "conflict" and len(set(refs)) < 2:
             raise ValueError("Name both sides of a conflict")
         claim, impact = clean(item["claim"]), clean(item["impact"])
@@ -94,14 +123,21 @@ def render(state, payload):
         if gap["blocking"]:
             blockers.append(question)
         lines += [f"- {'Blocking' if gap['blocking'] else 'Advisory'} — {question} {impact}"]
+    for i, repo in enumerate(state["repos"], 1):
+        cited = [v for v in sources.values() if v["kind"] == "local" and v["repo"] == i]
+        dirty = uncommitted(repo["root"], sorted({v["path"] for v in cited}))
+        for item in cited:
+            item["committed"] = item["path"] not in dirty
     lines += ["", "## Evidence", "", "See evidence.json for excerpts and original requests.", ""]
     for key, item in sources.items():
         if item["kind"] == "local":
             loc = f"repo {item['repo']}, {item['path']} lines {item['start']}–{item['end']}"
+            loc += "" if item["committed"] else " (uncommitted change)"
         elif item["kind"] == "user":
             loc = f"User message {key[1:]}"
         else:
             loc = f"{item['title']} ({item['version']}, accessed {item['accessed']}) — {item['locator']}"
+            loc += f' — "{item["quote"]}"' if item.get("quote") else ""
         lines.append(f"- [{key}] {loc}")
     brief = "\n".join(lines) + "\n"
     if len(brief) > 16000:

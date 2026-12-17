@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Shinobi — Research before Shogun plans</title>
+  <meta name="description" content="Shinobi follows a change through your repositories, checks public sources and gives Shogun a brief in which every claim points to its evidence.">
+  <meta property="og:title" content="Shinobi — Research first. Plan with evidence.">
+  <meta property="og:description" content="Two examples show how Shinobi pins evidence, finds a risk and stops on a question only you can answer.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://killabayte.github.io/shinobi/assets/shinobi.webp">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23142038'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23ffb19b'/%3E%3Ccircle cx='40' cy='27' r='16' fill='%23142038'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="guide.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast wrap">
+    <a class="brand" href="#main"><span class="crest" aria-hidden="true"></span>Shinobi</a>
+    <nav aria-label="Primary"><a href="#walkthrough">Walkthrough</a><a href="#install">Install</a><a class="nav-repo" href="https://github.com/killabayte/shinobi">GitHub</a></nav>
+  </header>
+  <main id="main">
+    <section class="cover wrap" aria-labelledby="cover-title">
+      <div class="cover-copy">
+        <p class="kicker"><span aria-hidden="true"></span> Claude Code skill</p>
+        <h1 id="cover-title">Research first.<br><em>Plan with evidence.</em></h1>
+        <p class="lede">Shinobi follows a change through your repositories and checks public sources. It gives Shogun a short brief in which every claim points to its evidence.</p>
+        <div class="actions"><a class="button primary" href="#walkthrough">View the examples</a><a class="text-link" href="#install">Install Shinobi</a></div>
+      </div>
+      <figure class="print"><img src="assets/shinobi.webp" width="1536" height="1024" fetchpriority="high" alt="An owl glides over indigo mountains in front of a coral moon. A pale path climbs to a pass below."></figure>
+    </section>
+
+    <section class="walk wrap" id="walkthrough" aria-labelledby="walk-title">
+      <div class="section-intro">
+        <div><p class="kicker"><span aria-hidden="true"></span> Interactive walkthrough</p><h2 id="walk-title">How Shinobi builds a brief</h2></div>
+        <p>Choose an example. See how Shinobi finds a risk across two repositories, or stops on a question that only you can answer.</p>
+      </div>
+      <div class="case-picker" aria-label="Research examples" role="group" hidden>
+        <button type="button" aria-pressed="true" data-case="trace">Cross-repository risk</button>
+        <button type="button" aria-pressed="false" data-case="gap">Blocking question</button>
+      </div>
+      <div class="desk">
+        <aside class="rail">
+          <div class="rail-top"><span class="mini-mark" aria-hidden="true"></span><span class="mono">Session notes</span></div>
+          <div class="rail-label">Original request</div>
+          <blockquote id="request">“Research the ingress controller upgrade in this repo and platform-config. Keep production unchanged.”</blockquote>
+          <div class="rail-label">People &amp; tools</div>
+          <dl class="roles"><div><dt>Opus</dt><dd>Researcher</dd></div><div><dt>Exa</dt><dd>Public search</dd></div><div><dt>Shogun</dt><dd>Plans next</dd></div><div><dt>You</dt><dd>Scope &amp; answers</dd></div></dl>
+        </aside>
+        <div class="sheet">
+          <div id="stages" class="stages" role="group" aria-label="Walkthrough stages" hidden></div>
+          <article data-scenario="trace">
+            <noscript><h3 class="static-case">Cross-repository risk</h3></noscript>
+            <section class="frame" data-stage="Request">
+              <p class="state">Opus / Request</p><h3>Collect every turn.</h3>
+              <p>Shinobi records your request and each later correction, in order, with an exact English translation. A later correction wins over an earlier turn.</p>
+              <div class="excerpt"><span>evidence.json · your turns</span><p>T1 Research the ingress controller upgrade.<br>T2 Production stays on the current version.</p></div>
+            </section>
+            <section class="frame" data-stage="Trace">
+              <p class="state">Opus / Local evidence</p><h3>Follow the change through both repositories.</h3>
+              <p>Opus reads the chart values and the platform overlay. The helper pins each decisive line range with a hash of the whole file, so a later edit shows.</p>
+              <div class="excerpt"><span>app · values.yaml · lines 12–14 · L1</span><p><code>controller.image.tag: v1.11.3</code></p></div>
+              <ul class="evidence" aria-label="Pinned evidence"><li><b>L1</b> app/values.yaml 12–14</li><li><b>L2</b> platform-config/overlays/staging.yaml 4–9</li></ul>
+            </section>
+            <section class="frame" data-stage="Verify">
+              <p class="state">Opus / Public sources</p><h3>Read the upstream release notes.</h3>
+              <p>Opus searches with Exa, opens the primary source and records its version and the date it was read. A search snippet alone proves nothing.</p>
+              <div class="excerpt"><span>Upstream release notes · v1.12 · W1</span><p>“The legacy rewrite annotation is removed. Use the path rewrite field instead.”</p></div>
+            </section>
+            <section class="frame" data-stage="Seal">
+              <p class="state alert">Opus / Risk found</p><h3>Staging still uses the removed annotation.</h3>
+              <p>Every finding names its sources. Before it writes the brief, the helper checks each citation against the files it came from.</p>
+              <div class="excerpt"><span>report.md · finding</span><p><b>Risk</b> [L2, W1, T2] The staging overlay uses the legacy annotation. Migrate it before the upgrade and leave production unchanged.</p></div>
+            </section>
+            <section class="frame" data-stage="Handoff">
+              <p class="state ready">Shinobi / Handed to Shogun</p><h3>Shogun plans from the evidence.</h3>
+              <p>The helper starts a Shogun run in the first repository with your task, your corrections and the sealed brief. Shogun's own review and approval still apply.</p>
+              <div class="excerpt"><span>Next step</span><p><code>/shogun Continue the existing run at .shogun/plans/&lt;id&gt;. Read the Shinobi report first.</code></p></div>
+            </section>
+          </article>
+          <article data-scenario="gap">
+            <noscript><h3 class="static-case">Blocking question</h3></noscript>
+            <section class="frame" data-stage="Request">
+              <p class="state">Opus / Request</p><h3>Stay with local sources.</h3>
+              <p>You asked for local sources only. Shinobi starts an offline run, which allows no public search and no public citation.</p>
+              <div class="excerpt"><span>Run policy</span><p>Local sources only. No Exa search and no web citations.</p></div>
+            </section>
+            <section class="frame" data-stage="Trace">
+              <p class="state">Opus / Local evidence</p><h3>Two files set the timeout.</h3>
+              <p>The chart default sets 30 seconds. The staging file sets 60 seconds, under a key that the template never reads.</p>
+              <div class="excerpt"><span>templates/deployment.yaml · line 41 · L3</span><p><code>timeoutSeconds: {{ .Values.probe.timeout }}</code></p></div>
+              <ul class="evidence" aria-label="Pinned evidence"><li><b>L1</b> values.yaml · 30 s</li><li><b>L2</b> values-staging.yaml · probe.timout: 60</li><li><b>L3</b> deployment template</li></ul>
+            </section>
+            <section class="frame" data-stage="Conflict">
+              <p class="state alert">Opus / Blocking question</p><h3>Which value is intended?</h3>
+              <p>The rendered manifest uses 30 seconds. The staging file suggests that someone wanted 60. The sources cannot decide, so the brief cannot go to Shogun yet.</p>
+              <div class="excerpt"><span>report.md · remaining uncertainty</span><p><b>Blocking</b> Should staging use 60 seconds? The answer changes the fix and its check.</p></div>
+            </section>
+            <section class="frame" data-stage="Answer">
+              <p class="state">You / Answer</p><h3>Answer in the same conversation.</h3>
+              <p>You confirm 60 seconds. Shinobi adds your answer as a new turn and retires the old brief, so nobody can hand it on.</p>
+              <div class="excerpt"><span>evidence.json · T2</span><p>Staging should use 60 seconds. The key name is a typo.</p></div>
+            </section>
+            <section class="frame" data-stage="Deliver">
+              <p class="state ready">Shinobi / Research only</p><h3>Seal the brief and stop.</h3>
+              <p>No blocking question remains, so Shinobi seals a new brief. You asked for research only: it stops with a short summary, the sources it checked and the report path.</p>
+              <div class="excerpt"><span>Summary card</span><p>Staging uses 30 seconds because of a misspelt key. Fix the key, render staging and check for 60 seconds.</p></div>
+            </section>
+          </article>
+          <div class="playback" hidden><span id="counter" aria-live="polite"></span><div><button id="back" type="button">Back</button><button id="forward" type="button">Next stage</button></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="install-inner wrap">
+        <div><p class="kicker"><span aria-hidden="true"></span> Quick start</p><h2 id="install-title">Install <em>Shinobi</em></h2>
+          <p>Use Python 3.9 or later, Git and Claude Code on macOS or Linux. Install <a href="https://github.com/killabayte/shogun">Shogun</a> for planning, and the official Exa plugin for public research. Keep the clone in place after installation.</p>
+        </div>
+        <div class="terminal"><div class="command-head"><span>Terminal</span><button type="button" data-copy="commands" hidden>Copy commands</button></div>
+          <pre id="commands">git clone https://github.com/killabayte/shinobi.git
+cd shinobi
+python3 install.py</pre>
+          <div class="command-head"><span>Then in Claude Code</span><button type="button" data-copy="invocation" hidden>Copy prompt</button></div>
+          <p id="invocation" class="prompt">/shinobi Research the ingress controller upgrade in this repo and ../platform-config. Keep production unchanged.</p>
+          <span id="copy-status" class="sr" role="status"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="#main"><span class="crest" aria-hidden="true"></span>Shinobi</a><div><a href="https://killabayte.github.io/shogun/">Shogun guide</a><a href="https://killabayte.github.io/niten/">Niten guide</a><a href="https://github.com/killabayte/shinobi/archive/refs/heads/gh-pages.zip">Offline HTML</a><a href="https://github.com/killabayte/shinobi">Source on GitHub</a><a href="https://github.com/killabayte/shinobi/blob/main/LICENSE">MIT license</a></div></footer>
+</body>
+</html>

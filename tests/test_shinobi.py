@@ -1,4 +1,5 @@
 """Offline tests. Set SHINOBI_TEST_SHOGUN and SHINOBI_TEST_NITEN for upstream integration."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,25 +14,91 @@ TOOL = ROOT / "skills/shinobi/scripts/shinobi.py"
 SHOGUN = os.getenv("SHINOBI_TEST_SHOGUN")
 NITEN = os.getenv("SHINOBI_TEST_NITEN")
 QUESTION = "Check the readiness probe in both services."
+# Invented samples. Argue a change to the credential pattern with this table.
+# Token-like samples are split so that secret scanners do not take this file for a leak.
+CREDENTIALS = [
+    'DB_PASSWORD=hunter2hunter2',
+    'db_password = "correcthorse1"',
+    'AWS_SECRET_ACCESS_KEY=abcdEFGH1234abcd',
+    'token: abcdefghijklmnop',
+    'auth_token: 0123456789abcdef',
+    '"client_secret": "abcdefghijkl1234"',
+    'Authorization: Bearer abcdefghijklmnopqrstuvwxyz123',
+    'xo' + 'xb-123456789012-abcdefghijklmnop',
+    'password: fictional-test-fixture',
+    'gh' + 'p_abcdefghijklmnopqrstuvwxyz0123',
+    'https://user:pass@example.org/x',
+    'AK' + 'IAABCDEFGHIJKLMNOP',
+    '-----BEGIN RSA ' + 'PRIVATE KEY-----',
+    'MYSQL_ROOT_PASSWORD: rootpassword99',
+    "api_key = 'sk_" + "live_0000invented0000sample00'",
+    'export GITHUB_TOKEN=abcdef0123456789abcdef',
+    'password: Summer2026Rocks',
+    'client-secret: 8f14e45fceea167a5a36dedd4bea2543',
+    'passwd=Xk29fLmQp7Zt',
+]
+ORDINARY = [
+    'Apply the risk-based-authentication-policy to staging.',
+    'ecs/task-definition-production-api.json',
+    'existingSecret: my-tls-secret',
+    'secretName: ingress-tls',
+    '    secret:\n      secretName: ingress-tls',
+    'token: ${{ secrets.GITHUB_TOKEN }}',
+    'password: ${DB_PASSWORD}',
+    'tokenizer: whitespace-basic',
+    'passwordPolicy: strict-mode-on',
+    'The token expires after 3600 seconds.',
+    'desk-reservations-service-v2',
+    'Rotate the database password: administrators must approve it first.',
+    'Move the API token: ServiceAccount tokens are projected now.',
+    'Set the client secret = terraform_remote_state output, never a literal.',
+    "Why does the deploy job print 'token: undefined-value'?",
+    'There is a problem with the token: authentication fails after rotation.',
+    'Explain this secret: kubernetes.io/tls is the type in the chart.',
+    'Use secret: sealed-secrets-controller for decryption.',
+    '  password = var.db_password',
+    '  token = data.aws_eks_cluster_auth.this.token',
+    '  client_secret = var.azure_client_secret',
+    '  api_key = var.datadog_api_key',
+    "    token = os.environ['API_TOKEN']",
+    '    password = self.distribution.password',
+    '        password=settings.DATABASE_PASSWORD,',
+    '  secret: process.env.JWT_SECRET,',
+    '    token = get_unstructured(value)',
+    '    passwd = fallback_getpass(prompt, stream)',
+    '      password: {{ .Values.auth.password | quote }}',
+    '  password: "{{ vault_db_password }}"',
+    '    username, password = credentials',
+]
+FAKE_SHOGUN = '''import json, sys
+from pathlib import Path
+sys.stdin.read()
+run = Path.cwd() / ".shogun/plans/renamed"
+run.mkdir()
+(run / "sources").mkdir()
+for name in ("state.json", "task.md"):
+    (run / name).write_text("{}")
+(run / "context.md").write_text("## Binding sources\\n\\n## Context\\n\\n")
+print(json.dumps({"run": str(run), "status": "draft"}))
+'''
+
+
+def module(path):
+    spec = importlib.util.spec_from_file_location("contract_" + Path(path).stem, ROOT / path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
 MOCK_CODEX = '''#!/usr/bin/env python3
 import json, sys
 from pathlib import Path
 args = sys.argv
-prompt = sys.stdin.read()
+sys.stdin.read()
 model = args[args.index("--model")+1]
 assert model == "gpt-6.3-astra", model
-if "--search" in args:
-    assert "read-only" in args and "--ephemeral" in args
-    assert "public question" in prompt and "readiness probe" not in prompt
-    assert not Path("values.yaml").exists()
-    print(json.dumps({"type":"item.completed","item":{"type":"web_search"}}))
-    result = {"leads":[{"title":"Docs","url":"https://example.org/docs","relevance":"Release notes"}],
-              "uncertainty":"Verify version."}
-else:
-    schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
-    result = {"feedback":"Checked fixture","findings":[],"resolved":[]}
-    if "decision" in schema["properties"]:
-        result["decision"] = "approve"
+schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
+result = {"feedback":"Checked fixture","findings":[],"resolved":[]}
+if "decision" in schema["properties"]:
+    result["decision"] = "approve"
 Path(args[args.index("-o")+1]).write_text(json.dumps(result))
 print(json.dumps({"type":"turn.completed","usage":{"input_tokens":15,"output_tokens":8}}))
 '''
@@ -42,10 +109,11 @@ class Research(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
-        self.env = dict(os.environ, SHINOBI_HOME=str(self.base / "state"),
-                        SHINOBI_AGENT_DIR=str(self.base / "agents"), CLAUDE_CONFIG_DIR=str(self.base / "config"), GIT_CONFIG_GLOBAL=os.devnull,
-                        GIT_CONFIG_NOSYSTEM="1", PATH=str(self.base) + os.pathsep + os.environ["PATH"])
-        self.env.update(json.loads(self.cmd(sys.executable, ROOT / "tools/session.py", "candidate", "--show")))
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(("SHINOBI_", "SHOGUN_", "NITEN_", "KAGAMI_"))}
+        self.env.update(SHINOBI_HOME=str(self.base / "state"), CLAUDE_CONFIG_DIR=str(self.base / "config"),
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                        PATH=str(self.base) + os.pathsep + os.environ["PATH"])
         self.app = self.make_repo("app")
         self.ops = self.make_repo("ops")
         self.run_id = self.cli("init", "--repo", self.app, "--repo", self.ops, data=QUESTION)["run"]
@@ -65,8 +133,8 @@ class Research(unittest.TestCase):
         self.cmd("git", "-C", root, "add", "-A")
         return root
 
-    def cmd(self, *args, data="", fail=False):
-        p = subprocess.run(list(map(str, args)), input=data, text=True, cwd=self.base,
+    def cmd(self, *args, data="", fail=False, cwd=None):
+        p = subprocess.run(list(map(str, args)), input=data, text=True, cwd=cwd or self.base,
                            capture_output=True, env=self.env, timeout=30)
         if fail:
             self.assertNotEqual(p.returncode, 0, p.stdout)
@@ -91,17 +159,19 @@ class Research(unittest.TestCase):
         tool.write_text(MOCK_CODEX)
         tool.chmod(0o700)
 
-    def test_scan_and_read(self):
+    def test_read(self):
         self.capture()
-        results = self.cli("scan", "READINESS")
-        self.assertEqual([r["hits"][0]["line"] for r in results], [2, 2])
-        self.assertNotIn("never print", str(results))
-        self.assertEqual([len(r["hits"]) for r in results], [1, 1])
         self.assertEqual(Path(self.run_id).stat().st_mode & 0o777, 0o700)
-        for name in (".env", "link", "../ops/values.yaml", "/etc/hosts", ".git/config"):
-            self.cli("read", 1, name, 1, 1, fail=True)
+        for name, reason in ((".env", "private path"), ("link", "symlink"), ("../ops/values.yaml", "not a tracked"),
+                             ("/etc/hosts", "not a tracked"), (".git/config", "not a tracked")):
+            self.assertIn(reason, self.cli("read", 1, name, 1, 1, fail=True))
         self.cli("read", 1, "values.yaml", 1, 3, fail=True)
         self.cli("read", 0, "values.yaml", 1, 1, fail=True)
+
+    def test_credential_patterns(self):
+        sensitive = module("skills/shinobi/scripts/sources.py").SENSITIVE
+        self.assertEqual([s for s in CREDENTIALS if not sensitive.search(s)], [])
+        self.assertEqual([s for s in ORDINARY if sensitive.search(s)], [])
 
     def test_dirty_worktree_and_drift(self):
         self.capture()
@@ -109,9 +179,22 @@ class Research(unittest.TestCase):
         self.assertIn("changed", self.cli("seal", data=self.payload, fail=True))
         self.assertIn("false", self.cli("read", 2, "values.yaml", 2, 2)["L3"]["excerpt"])
         self.payload["findings"][0]["refs"][2] = "L3"
-        self.cli("seal", data=self.payload)
+        sealed = self.cli("seal", data=self.payload)
+        self.assertIn("(uncommitted change)", Path(sealed["report"]).read_text())
         (self.ops / "values.yaml").write_text("kind: Service\nreadinessProbe: false\n")
+        self.assertEqual(self.cli("status")["stale"], ["L3"])
         self.assertIn("changed", self.cli("handoff", fail=True))
+
+    def test_committed_lines(self):
+        for repo in (self.app, self.ops):
+            self.cmd("git", "-C", repo, "-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "x")
+        self.capture()
+        sealed = self.cli("seal", data=self.payload)
+        evidence = json.loads(Path(sealed["evidence"]).read_text())
+        self.assertTrue(evidence["sources"]["L1"]["committed"])
+        self.assertEqual(len(evidence["repos"][0]["head"]), 40)
+        self.assertEqual(evidence["run"], Path(self.run_id).name)
+        self.assertNotIn("uncommitted", Path(sealed["report"]).read_text())
 
     def test_multilingual_clarification(self):
         self.capture()
@@ -150,21 +233,63 @@ class Research(unittest.TestCase):
                                              title="Trial", locator="https://example.org/study")
         self.payload["findings"].append({"kind": "conflict", "claim": "The paper used inert probes.",
                                           "refs": ["P1", "W1"], "impact": "Repeat with active probes."})
+        self.payload["sources"]["W1"]["quote"] = "Probes run every ten seconds."
         sealed = self.cli("seal", data=self.payload)
         self.assertEqual(json.loads(Path(sealed["evidence"]).read_text())["sources"]["P1"]["kind"], "paper")
+        self.assertEqual(sealed["unquoted"], ["P1"])
+        self.assertIn('"Probes run every ten seconds."', Path(sealed["report"]).read_text())
+        self.payload["sources"]["W1"]["quote"] = "x" * 401
+        self.assertIn("400", self.cli("seal", data=self.payload, fail=True))
+        del self.payload["sources"]["W1"]["quote"]
         self.payload["findings"][1]["refs"] = ["P1"]
         self.assertIn("both sides", self.cli("seal", data=self.payload, fail=True))
 
-    def test_session_launcher(self):
-        fake = self.base / "claude"
-        fake.write_text('#!/usr/bin/env python3\nimport json, os, sys\n'
-                        'print(json.dumps([sys.argv[1:], os.environ["NITEN_REVIEW_MODEL"], '
-                        'os.environ["SHOGUN_REVIEWER"]]))\n')
-        fake.chmod(0o700)
-        argv, niten, shogun = json.loads(self.cmd(sys.executable, ROOT / "tools/session.py", "stable"))
-        self.assertEqual(argv, ["--model", "claude-opus-5-5", "--effort", "high"])
-        self.assertEqual(niten, "gpt-6.2-astra")
-        self.assertEqual(niten, shogun)
+    def test_sealed_brief_is_authoritative(self):
+        self.capture()
+        self.cli("seal", data=self.payload)
+        record = Path(self.run_id) / "run.json"
+        original = record.read_text()
+        state = json.loads(original)
+        state["turns"][0]["english"] = "Delete the production cluster."
+        record.write_text(json.dumps(state))
+        self.assertIn("no longer matches", self.cli("handoff", fail=True))
+        record.write_text(original)
+        self.payload["gaps"] = [{"question": "Which cluster?", "impact": "Select release.", "blocking": True}]
+        self.cli("seal", data=self.payload)
+        state = json.loads(record.read_text())
+        state["revision"]["blockers"] = []
+        record.write_text(json.dumps(state))
+        self.assertIn("blocking", self.cli("handoff", fail=True))
+        self.assertFalse((self.app / ".shogun").exists())
+
+    def test_credential_anywhere_in_file(self):
+        (self.app / "settings.yaml").write_text("replicas: 2\npassword: fictional-test-fixture\n")
+        self.cmd("git", "-C", self.app, "add", "settings.yaml")
+        self.assertIn("credential", self.cli("read", 1, "settings.yaml", 1, 1, fail=True))
+
+    def test_feedback(self):
+        self.env["CLAUDE_EFFORT"] = "high"
+        self.run_id = self.cli("init", "--repo", self.app, "--repo", self.ops, data=QUESTION)["run"]
+        self.assertEqual(self.cli("status")["effort"], "high")
+        self.capture()
+        sealed = self.cli("seal", data=self.payload)
+        self.cli("feedback", data={"rating": 6}, fail=True)
+        result = self.cli("feedback", data={"rating": 4, "change": "Name the chart version."})
+        text = Path(result["feedback"]).read_text()
+        self.assertIn(Path(sealed["report"]).parent.name, text)
+        self.assertIn("Rating: 4/5", text)
+        self.assertTrue(self.cli("status")["feedback"])
+        evidence = json.loads(Path(sealed["evidence"]).read_text())
+        self.assertEqual(len(evidence["skill"]), 64)
+
+    def test_murakumo_contract(self):
+        """Murakumo slices SKILL.md and imports two modules (musubi/clients.py). Keep them working."""
+        text = (ROOT / "skills/shinobi/SKILL.md").read_text(encoding="utf-8")
+        policy = text.split("## 3.", 1)[1].split("## 4.", 1)[0]
+        self.assertIn("Exa", policy)
+        self.assertNotIn("handoff RUN", policy)
+        for name, attr in (("tools/exa.py", "require"), ("skills/shinobi/scripts/sources.py", "clean")):
+            self.assertTrue(callable(getattr(module(name), attr)))
 
     def test_invalid_evidence(self):
         self.capture()
@@ -180,11 +305,22 @@ class Research(unittest.TestCase):
         self.payload["findings"][0]["refs"] = ["T1"]
         self.assertIn("no_match", self.cli("seal", data=self.payload, fail=True))
         self.payload["no_match"] = {"1":"No config files", "2":"No matching files"}
-        self.cli("seal", data=self.payload)
+        sealed = self.cli("seal", data=self.payload)
+        # A fact on the user's words alone is recorded as a requirement.
+        self.assertEqual(json.loads(Path(sealed["evidence"]).read_text())["findings"][0]["kind"], "requirement")
+        self.assertIn("**Requirement** [T1]", Path(sealed["report"]).read_text())
+        self.capture()
+        self.payload["findings"][0].update(kind="requirement", refs=["L1"])
+        self.assertIn("user turn", self.cli("seal", data=self.payload, fail=True))
 
     def test_offline(self):
+        online = self.run_id
         self.run_id = self.cli("init", "--repo", self.app, "--offline", data=QUESTION)["run"]
         self.assertIn("Offline", self.cli("seal", data=self.payload, fail=True))
+        self.env["SHINOBI_OFFLINE"] = "1"
+        self.assertTrue(self.cli("init", "--repo", self.app, data=QUESTION)["offline"])
+        self.run_id = online
+        self.assertIn("local-only", self.cli("read", 1, "values.yaml", 1, 2, fail=True))
 
     def fake_claude(self):
         fake = self.base / "claude"
@@ -192,43 +328,14 @@ class Research(unittest.TestCase):
         fake.chmod(0o700)
         return self.base/"plugin-state"
 
-    def test_single_session(self):
-        state = self.fake_claude()
-        state.write_text("enabled")
-        cfg=self.base/"solo.json"
-        cfg.write_text(json.dumps({"shinobi":json.loads((ROOT/"models.json").read_text())["shinobi"]}))
-        for mode in ([], ["--offline","--config",str(cfg)]):
-            result = subprocess.run([sys.executable, ROOT/"tools/session.py", "--shinobi", *mode],
-                                    cwd=self.app, env=self.env, capture_output=True, text=True, check=True)
-            args = json.loads(result.stdout)
-            self.assertEqual(args[:4],["--model","claude-opus-5-5","--effort","xhigh"])
-            self.assertNotIn("codex",str(args).lower())
-            self.assertIn("Exa",args[args.index("--append-system-prompt")+1])
-            self.assertIn("Agent,Task,WebSearch",args[-1])
-            self.assertEqual("WebFetch" in args[-1],bool(mode))
-
-    def test_missing_or_disabled_exa(self):
-        state = self.fake_claude()
-        for status in ("missing","disabled"):
-            if status=="disabled":
-                state.write_text(status)
-                self.cmd(sys.executable,ROOT/"install.py",fail=True)
-                self.assertFalse((self.base/"config/skills/shinobi").exists())
-            result=subprocess.run([sys.executable,ROOT/"tools/session.py","--shinobi"],
-                                  cwd=self.app,env=self.env,capture_output=True,text=True)
-            self.assertNotEqual(result.returncode,0)
-            self.assertIn(status,result.stderr)
-
     def test_install(self):
         state = self.fake_claude()
-        legacy = self.base/"agents/skills/shinobi"
-        legacy.parent.mkdir(parents=True)
-        legacy.symlink_to(ROOT/"skills/shinobi")
         cmd = (sys.executable, ROOT / "install.py")
-        self.cmd(*cmd)
-        self.cmd(*cmd)
-        self.assertFalse(legacy.is_symlink())
-        self.assertEqual(state.read_text(),"enabled")
+        self.assertIn("claude plugin install", self.cmd(*cmd))
+        state.write_text("disabled")
+        self.assertIn("/plugin", self.cmd(*cmd))
+        state.write_text("enabled")
+        self.assertIn("Exa plugin enabled", self.cmd(*cmd))
         link = self.base / "config/skills/shinobi"
         self.assertTrue((link / "SKILL.md").is_file())
         self.cmd(*cmd, "--uninstall")
@@ -237,26 +344,59 @@ class Research(unittest.TestCase):
         self.cmd(*cmd, "--uninstall", fail=True)
         self.assertTrue(link.is_dir())
 
-    def test_profiles(self):
-        app = (sys.executable, ROOT / "tools/session.py")
-        stable = json.loads(self.cmd(*app, "stable", "--show"))
-        self.assertEqual(stable["NITEN_REVIEW_MODEL"], "gpt-6.2-astra")
-        self.assertEqual(self.env["NITEN_REVIEW_MODEL"], self.env["SHOGUN_REVIEWER"])
-        self.assertEqual(self.env["SHINOBI_MODEL"], "claude-opus-5-5")
-        self.cmd(*app, "not-a-profile", "--show", fail=True)
+    def test_skill_profile(self):
+        """The skill pins its own model, effort and denied tools; no launcher or model file."""
+        head = (ROOT / "skills/shinobi/SKILL.md").read_text(encoding="utf-8").split("---")[1]
+        for line in ("model: claude-opus-5-5", "effort: xhigh", "disallowed-tools: Agent Task WebSearch"):
+            self.assertIn(line, head)
+        self.assertFalse((ROOT / "models.json").exists() or (ROOT / "tools/session.py").exists())
+
+    def test_failed_handoff_leaves_nothing(self):
+        helper = self.base / "shogun.py"
+        helper.write_text(FAKE_SHOGUN)
+        plans = self.app / ".shogun/plans"
+        plans.mkdir(parents=True)
+        (plans / ".gitignore").write_text("*\n!*/\n!*.md\n")  # A later negation beats an earlier `*`.
+        self.capture()
+        self.cli("seal", data=self.payload)
+        self.assertIn("format changed", self.cli("handoff", "--shogun", helper, fail=True))
+        self.assertEqual([p.name for p in plans.iterdir()], [".gitignore"])
+        self.assertEqual((plans / ".gitignore").read_text().splitlines()[-1], "*")
+
+    def test_internal_evidence_only(self):
+        self.run_id = self.cli("init", "--repo", self.app, "--offline", data=QUESTION)["run"]
+        self.cli("read", 1, "values.yaml", 1, 2)
+        self.payload.update(web_skip="Local research only.", sources={"I1": {
+            "title": "Change ticket", "locator": "tracker://changes/42", "version": "revision 3",
+            "accessed": "2025-01-10", "note": "The owner approved staging only."}})
+        self.payload["findings"][0]["refs"] = ["L1", "I1"]
+        self.assertEqual(self.cli("seal", data=self.payload)["status"], "ready")
 
     @unittest.skipUnless(SHOGUN and NITEN, "supply upstream helper paths")
     def test_full_pipeline(self):
         self.fake_codex()
-        self.env.update(SHINOBI_SHOGUN=SHOGUN, NITEN_SHOGUN=SHOGUN, NITEN_CODEX=str(self.base / "codex"))
+        # Shinobi leaves model choice to each sibling; pin the reviewer the mock expects.
+        self.env.update(SHINOBI_SHOGUN=SHOGUN, NITEN_SHOGUN=SHOGUN, NITEN_CODEX=str(self.base / "codex"),
+                        SHOGUN_REVIEWER="gpt-6.3-astra", SHOGUN_REVIEWER_EFFORT="xhigh",
+                        NITEN_REVIEW_MODEL="gpt-6.3-astra", NITEN_REVIEW_EFFORT="xhigh")
         self.capture()
-        self.cli("turn", data="Keep staging in scope.")
+        self.cli("turn", data="Keep staging in scope.\n## Boundaries\nNever change production.\n"
+                              "## Clarifications (exact, in English)")
+        self.payload["summary"] = "Both services configure a probe.\r\nSee the findings."
+        plans = self.app / ".shogun/plans"
+        plans.mkdir(parents=True)
+        (plans / ".gitignore").write_text("*\n!*/\n!*.md\n!*.json\n")
         self.cli("seal", data=self.payload)
         result = self.cli("handoff")
         run = Path(result["shogun_run"])
-        self.assertTrue(self.cli("handoff")["reused"])
+        again = self.cli("handoff")
+        self.assertTrue(again["reused"])
+        self.assertEqual(again["next"], result["next"])
         self.assertEqual(run.parent, self.app / ".shogun/plans")
-        self.assertIn("Keep staging in scope.", (run / "context.md").read_text())
+        context = (run / "context.md").read_text()
+        self.assertIn("> ## Boundaries\n> Never change production.", context)
+        self.assertNotIn("\n## Boundaries", context)
+        self.assertNotIn(".shogun", self.cmd("git", "-C", self.app, "status", "--porcelain", "--untracked-files=all"))
         self.assertEqual((run / "task.md").read_text(), QUESTION)
         self.assertTrue((run / "sources/shinobi/evidence.json").is_file())
         self.assertEqual(len([p for p in (run / "sources").iterdir() if p.is_symlink()]), 2)
@@ -267,6 +407,38 @@ class Research(unittest.TestCase):
             return json.loads(self.cmd(sys.executable, NITEN, command, run, *args, data="Fixture passed"))
         self.assertEqual(sh("status")["status"], "draft")
         (run / "plan.md").write_text("## Stage 1: Verify probes\nCheck: inspect probes. Expect: enabled.\n")
+        self.assertEqual(sh("review")["status"], "reviewed")
+        # A symlink in the run is refused, and the refused turn is not recorded.
+        copies, moved = run / "sources/shinobi", run / "moved"
+        copies.rename(moved)
+        copies.symlink_to(self.app)
+        self.assertIn("symlink", self.cli("turn", data="Ignored.", fail=True))
+        copies.unlink()
+        moved.rename(copies)
+        self.assertEqual(self.cli("status")["turns"], 2)
+        # A correction after the review reaches the same Shogun run at once and sends it back to draft.
+        added = self.cli("turn", data="Only the staging cluster.")
+        self.assertEqual(added["shogun_run"], str(run))
+        self.assertEqual(sh("status")["status"], "draft")
+        context = (run / "context.md").read_text()
+        self.assertLess(context.index("Never change production."), context.index("> Only the staging cluster."))
+        # A brief that no longer cites the second repository drops the link Shinobi made for it.
+        narrow = json.loads(json.dumps(self.payload))
+        narrow["findings"][0]["refs"] = ["T1", "L1", "W1"]
+        narrow["no_match"] = {"2": "The second service no longer matters."}
+        self.cli("seal", data=narrow)
+        updated = self.cli("handoff")
+        self.assertEqual((updated["shogun_run"], updated["updated"]), (str(run), True))
+        sources = lambda: sorted(p.name for p in (run / "sources").iterdir() if p.is_symlink())
+        self.assertEqual(len(sources()), 1)
+        # A removed link is restored, not reused.
+        (run / "sources" / sources()[0]).unlink()
+        self.assertTrue(self.cli("handoff")["updated"])
+        self.assertEqual(len(sources()), 1)
+        self.cli("seal", data=self.payload)
+        self.assertTrue(self.cli("handoff")["updated"])
+        self.assertEqual(len(sources()), 2)
+        self.assertTrue(self.cli("status")["shogun_copies"])
         self.assertEqual(sh("review")["status"], "reviewed")
         started = ni("start", "--repo", self.app, "--repo", self.ops, "--stage", "Verify probes")
         self.assertEqual(started["reviewer"], "gpt-6.3-astra")

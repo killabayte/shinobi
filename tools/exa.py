@@ -1,4 +1,4 @@
-"""Check the official Claude Code plugin in the active configuration."""
+"""Check the official Exa plugin in the active Claude Code configuration. Murakumo imports require()."""
 import json
 import subprocess
 
@@ -21,10 +21,8 @@ def status():
     return "disabled or unhealthy"
 
 
-def require(install=False):
+def require():
     state = status()
-    if install and state == "missing":
-        subprocess.run(["claude", "plugin", "install", PLUGIN], check=True, timeout=180)
-        state = status()
     if state != "enabled":
-        raise ValueError(f"{PLUGIN} is {state}. Run install.py if missing, or enable it in /plugin.")
+        raise ValueError(f"{PLUGIN} is {state}. Install it with `claude plugin install {PLUGIN}`, "
+                         "or enable it in /plugin.")

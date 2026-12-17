@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check out the Shogun handoff contract
+        uses: actions/checkout@v4
+        with:
+          repository: killabayte/shogun
+          ref: e6a372eb1f710ec8a3b00182d99a39c749c28280
+          path: .contract/shogun
+          persist-credentials: false
+      - name: Check out the Niten execution contract
+        uses: actions/checkout@v4
+        with:
+          repository: killabayte/niten
+          ref: b346afa11b02ae4f819dafbde4641873a9bc300c
+          path: .contract/niten
+          persist-credentials: false
+      - name: Check out the Kagami acceptance contract
+        uses: actions/checkout@v4
+        with:
+          repository: killabayte/kagami
+          ref: 3b224d98237a6eb9037c23a4daadef8678f25f17
+          path: .contract/kagami
+          persist-credentials: false
+      - name: Check out the Murakumo caller contract
+        uses: actions/checkout@v4
+        with:
+          repository: killabayte/murakumo
+          ref: 219bc2132db5d2f4f69c7c4c5df2646d930b6ecf
+          path: .contract/murakumo
+          persist-credentials: false
+      - name: Check out Tengu, which Murakumo also loads
+        uses: actions/checkout@v4
+        with:
+          repository: killabayte/tengu
+          ref: 9b1838730e0c04697b1f4144a971407d088483d3
+          path: .contract/tengu
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -v
+        env:
+          SHINOBI_TEST_SHOGUN: ${{ github.workspace }}/.contract/shogun/.claude/skills/shogun/shogun.py
+          SHINOBI_TEST_NITEN: ${{ github.workspace }}/.contract/niten/skills/niten/scripts/niten.py
+          SHINOBI_TEST_KAGAMI: ${{ github.workspace }}/.contract/kagami
+      - name: Run Murakumo's suite against this checkout
+        run: |
+          ln -s "$GITHUB_WORKSPACE" .contract/shinobi
+          cd .contract/murakumo
+          TEST_FAMILY="$GITHUB_WORKSPACE/.contract" python -m unittest discover -s tests -v
+      - run: python .contract/tengu/examples/shinobi_reads.py skills/shinobi/scripts > /dev/null
+      - run: node --check site/guide.js
