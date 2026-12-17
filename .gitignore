@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+.shogun/
+.shinobi/
+.env*
+.DS_Store
+models.local.json
