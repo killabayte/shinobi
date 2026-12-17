@@ -11,10 +11,19 @@ PRIVATE = re.compile(
     r"(^|/)(\.git|\.shogun|\.shinobi|\.env([.-].*)?|\.aws|\.ssh|\.gnupg|\.kube|"
     r"\.npmrc|\.netrc|\.pypirc|\.docker|kubeconfig|id_(rsa|ed25519)|"
     r"[^/]*(credential|secret|\.tfstate)[^/]*|[^/]*\.(key|pem|p12|pfx|jks|tfvars))(/|$)", re.I)
+KEY = (r"(?<![a-z0-9])(?:[a-z0-9]+[_-])*(?:password|passwd|api[_-]?key|access[_-]?token|client[_-]?secret|"
+       r"secret[_-]access[_-]key|secret|token)['\"]?[ \t]*[:=][ \t]*")
 SENSITIVE = re.compile(
-    r"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{20,}|"
+    r"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|"
+    r"(?<![A-Za-z0-9])(?:gh[pousr]_|github_pat_|sk-|xox[abprs]-)[A-Za-z0-9_-]{20,}|"
     r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|://[^/\s]+:[^/\s]+@|"
-    r"(?i:\b(?:password|api[_-]?key|access[_-]?token|client[_-]?secret)\b\s*[:=]\s*['\"]?[\w/+=.-]{10,})")
+    r"(?i:\bbearer[ \t]+[A-Za-z0-9._~+/-]{20,})|"
+    # A key name, optionally prefixed, then a literal: quoted (not a template or variable), or holding
+    # a digit, or filling its line without being a dotted reference such as var.db_password.
+    # Lines may end in CRLF.
+    r"(?i:" + KEY + r"(?:['\"](?![{$%<])[^'\"\s]{10,}['\"]|(?=[\w/+=.-]*\d)[\w/+=.-]{10,}))|"
+    r"(?im:^[ \t]*(?:export[ \t]+|-[ \t]+)?['\"]?" + KEY +
+    r"(?![A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+[ \t\r]*$)[\w/+=-][\w/+=.-]{9,}[ \t\r]*$)")
 
 
 def clean(value, label="text"):
@@ -56,14 +65,30 @@ def tracked(root):
 
 def read(root, names, name):
     path = Path(root) / name
-    if (name not in names or PRIVATE.search(name) or Path(name).is_absolute()
-            or ".." in Path(name).parts or path.resolve() != path or not path.is_file()
-            or path.stat().st_size > LIMIT):
-        raise ValueError("Use a tracked, ordinary, non-sensitive text file under the chosen root")
-    raw = path.read_bytes()
-    if b"\x00" in raw or len(raw) > LIMIT:
-        raise ValueError("Binary or oversized file")
-    return raw.decode("utf-8").splitlines(), hashlib.sha256(raw).hexdigest()
+    if Path(name).is_absolute() or ".." in Path(name).parts or name not in names:
+        raise ValueError(f"{name} is not a tracked file of this repository")
+    if PRIVATE.search(name) or SENSITIVE.search(name):
+        raise ValueError(f"{name} matches a private path rule. Cite it as internal evidence (I1) "
+                         "by path and line, without the value, or ask the user.")
+    if path.resolve() != path or not path.is_file():
+        raise ValueError(f"{name} is a symlink or not an ordinary file")
+    raw = path.read_bytes() if path.stat().st_size <= LIMIT else b"\x00"
+    if b"\x00" in raw:
+        raise ValueError(f"{name} is binary or larger than 2 MiB")
+    text = raw.decode("utf-8")
+    # A handoff gives Shogun the whole file, not just the cited lines.
+    if SENSITIVE.search(text):
+        raise ValueError(f"{name} holds a possible credential. Cite it as internal evidence (I1) "
+                         "by path and line, without the value.")
+    return text.splitlines(), hashlib.sha256(raw).hexdigest()
+
+
+def uncommitted(root, names):
+    """Cited files whose working copy differs from HEAD."""
+    if not names:
+        return set()
+    out = git(root, "status", "--porcelain", "-z", "--untracked-files=no", "--", *names)
+    return {os.fsdecode(entry[3:]) for entry in out.split(b"\0") if len(entry) > 3}
 
 
 def selection(repos, index, name, start, end, cache=None):
@@ -83,33 +108,3 @@ def selection(repos, index, name, start, end, cache=None):
         raise ValueError("Select a shorter excerpt")
     return {"repo": index, "path": name, "start": start, "end": end, "sha256": digest,
             "excerpt": excerpt}
-
-
-def scan(repos, term, limit):
-    """At most one hit per text file, separately bounded per repository."""
-    if not 1 <= limit <= 200:
-        raise ValueError("limit must be between 1 and 200")
-    result = []
-    for i, repo in enumerate(repos, 1):
-        hits, skipped = [], 0
-        names = tracked(repo["root"])
-        for name in sorted(names):
-            if PRIVATE.search(name) or SENSITIVE.search(name):
-                skipped += 1
-                continue
-            if not term:
-                hits.append({"path": name})
-            else:
-                try:
-                    lines, digest = read(repo["root"], names, name)
-                except (OSError, ValueError, RuntimeError):
-                    skipped += 1
-                    continue
-                for n, line in enumerate(lines, 1):
-                    if term.casefold() in line.casefold() and not SENSITIVE.search(line):
-                        hits.append({"path": name, "line": n, "text": line[:240], "sha256": digest})
-                        break
-            if len(hits) == limit:
-                break
-        result.append({"repo": i, "hits": hits, "skipped": skipped, "limit_reached": len(hits) == limit})
-    return result

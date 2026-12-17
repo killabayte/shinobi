@@ -1,12 +1,14 @@
-# Shinobi · 忍び
+[![Shinobi research guide](media/shinobi-cover.webp)](https://killabayte.github.io/shinobi/)
 
-*Before the council meets, the scout has walked the road.*
+# Shinobi
 
-Shinobi is the research agent for Kusanagi, a DevOps software factory. It runs inside Claude Code with Opus 5.5 at xhigh effort, follows a change across Git repositories, and checks assumptions against public sources. It gives [Shogun](https://github.com/killabayte/shogun) a short brief with inspectable evidence. [Niten](https://github.com/killabayte/niten) still starts from a reviewed Shogun plan.
+Shinobi researches a change in Claude Code before [Shogun](https://github.com/killabayte/shogun) plans it. Claude Opus follows the change through your repositories and checks public sources with Exa. The result is a short brief in which every claim points to its evidence. Shogun plans from it, and [Niten](https://github.com/killabayte/niten) implements the reviewed plan.
 
-## Try it
+[Interactive guide](https://killabayte.github.io/shinobi/#walkthrough) · [Offline guide](https://github.com/killabayte/shinobi/archive/refs/heads/gh-pages.zip) · [Quick start](#quick-start) · [Settings](#settings) · [Integration](docs/integration.md)
 
-Use Python 3.9+, Git and Claude Code on macOS or Linux. Install Shogun for planning. Sign in to Claude Code. Only the subsequent paired planning and implementation stages require Codex. Shinobi uses only the Python standard library.
+## Quick start
+
+You need Python 3.9 or later, Git and Claude Code on macOS or Linux, and the [Shogun skill](https://github.com/killabayte/shogun#quick-start) for planning.
 
 ```sh
 git clone https://github.com/killabayte/shinobi.git
@@ -14,50 +16,99 @@ cd shinobi
 python3 install.py
 ```
 
-The installer installs the [official Exa plugin](https://exa.ai/claude) with `claude plugin install exa@claude-plugins-official` if missing. Enable it in /plugin if disabled. Complete authentication when prompted and verify access in /mcp. Plugin registration alone does not confirm authentication. Only send public queries to Exa. The launcher requires the plugin even in offline mode, where it remains unused. Uninstall keeps the shared plugin.
+The installer links `~/.claude/skills/shinobi` (or `$CLAUDE_CONFIG_DIR/skills/shinobi`) to this clone and tells you whether the [official Exa plugin](https://exa.ai/claude) is ready. Keep the clone in place. Public research needs the plugin: install it with `claude plugin install exa@claude-plugins-official`, enable it in `/plugin` and sign in with `/mcp`. Local-only research works without it.
 
-The installer removes a legacy Codex link only if it points to this same checkout. It links `~/.claude/skills/shinobi` to this checkout, respecting `CLAUDE_CONFIG_DIR`. Keep the checkout. Use `python3 install.py --uninstall` to remove this link. Run python3 /path/to/shinobi/tools/session.py --shinobi in the project you want to investigate.
+Open Claude Code in the project you want to study and describe the change. `/shinobi` runs that turn on Claude Opus 5.5 at `xhigh` effort. To keep the profile for the whole session, start Claude Code with it:
 
-> /shinobi Research the ingress controller upgrade in this repo and ../platform-config. Use my earlier rollout constraints. Verify the upstream version matrix, identify a rollback check and continue with Shogun.
+```sh
+claude --model claude-opus-5-5 --effort xhigh
+```
 
-> /shinobi Research only. Work offline. Trace how the staging timeout reaches the rendered manifest. Include my correction about production.
+> /shinobi Research the ingress controller upgrade in this repo and ../platform-config. Use my earlier rollout constraints. Check the upstream version matrix and find a rollback check.
 
-The [Claude Code skill](skills/shinobi/SKILL.md) drives the workflow. The Python helper records evidence and controls the handoff. Running the helper alone does not read the conversation or independently decide what to investigate.
+> /shinobi Research only. Work offline. Find out how the staging timeout reaches the rendered manifest.
+
+## How a brief becomes ready
+
+```mermaid
+flowchart TD
+    T["Your request and corrections"] --> L["Opus pins local evidence"]
+    L --> W["Opus checks public sources with Exa"]
+    W --> S["The helper seals the brief"]
+    S -->|Blocking question| U["You answer in the conversation"]
+    U --> L
+    S -->|A cited file changed| L
+    S -->|Ready| H["A Shogun draft with the brief"]
+    S -. Research only .-> R["The brief and its path"]
+```
+
+1. **Your request.** Shinobi records your first message and every later correction in order, with an exact English translation. A later correction wins. Shinobi sees only this conversation: give it as text anything else that matters.
+2. **Local evidence.** Opus searches the repositories you name and pins each decisive line range with a hash of the whole file. Every repository gets a citation or a reason why it has none.
+3. **Public sources.** Opus searches with Exa, opens the primary sources and records their versions and access dates. A search result alone proves nothing. Only generic, public questions leave your machine.
+4. **The brief.** Every finding names its sources. A fact needs evidence from a file or a source, not only your words. A blocking question, a changed file or an edited report stops the handoff. Your answer retires the old brief.
+5. **Handoff.** Shinobi starts a Shogun run in the first repository with your task, your corrections and the brief, and gives you the command that continues it. Shogun's own review and approval apply. The handoff never starts Niten. A correction you add later goes into the same Shogun run at once, so the plan must be reviewed again, and the next brief replaces the old one there.
+
+At the end, Shinobi gives you a short card in your language and asks you to rate the brief from 1 to 5. It writes its files in English.
 
 ## What reaches Shogun
 
-1. **Intent.** The initial request and ordered follow-ups, including accessible speech transcripts. Later corrections take precedence. Claude supplies the text it can actually see. Missing chat history or audio must be supplied as text if consequential.
-2. **Local evidence.** Shinobi searches the selected repositories, reads the working tree and pins decisive line ranges with SHA-256. Each repository must have a citation or an explanation for the missing evidence.
-3. **External evidence.** Claude uses Exa to look for upstream documentation, release history, counterexamples and papers when relevant. The researcher opens the sources and records their versions and limits. Discovery results alone are unverified.
-4. **Brief.** Every finding names its sources and explains what it changes. A blocking gap, changed file or altered report prevents handoff. Clarifications retire the current research revision. Previously exported Shogun runs remain independent.
-5. **Planning.** The helper calls Shogun's own `init` in the first repository. Shogun gets an English task, ordered clarifications, registered live files, `sources/shinobi/report.md` and `sources/shinobi/evidence.json`. Repeating the same handoff reuses its run. Continue that run in Shogun. Its normal review and approval process applies.
+| Shogun run file | Content |
+| --- | --- |
+| `task.md` | Your first message, in English |
+| `context.md` | Your later corrections as quotes, and a note to read the brief first |
+| `sources/<id>-<file>` | Links to the local files the brief cites. A change to one of them needs another Shogun review. |
+| `sources/shinobi/report.md` | The brief |
+| `sources/shinobi/evidence.json` | Excerpts, hashes, public sources and your original wording |
 
-Use `SHINOBI_SHOGUN` to point at an alternate shogun.py. A normal Shogun invocation remains unchanged. Start with `/shinobi` when you want research first.
+Shogun fingerprints everything under `sources/`, so an edited copy of the brief also needs another review. Shinobi adds `.shogun/plans/.gitignore` before the run exists, so that no run reaches your project's Git, and removes a run it could not finish. One research run feeds one Shogun run.
 
-## Models
+## Settings
 
-The [launcher](docs/model-upgrades.md) uses Claude Opus 5.5 xhigh for research. Start research with --shinobi and optionally --offline. Start a separate session without these flags to plan and implement with Claude Code and Codex.
+| Setting | Default | How to change it |
+| --- | --- | --- |
+| Researcher | Claude Opus 5.5, `xhigh` | The skill sets both for the turn you start with `/shinobi`. Use the start line above for the whole session. |
+| Public search | The official Exa plugin | Required for online research. Say "offline" or "local sources only" to skip it. |
+| Run records | `~/.local/state/shinobi` | Set `SHINOBI_HOME`, or `XDG_STATE_HOME`. Keep it outside your projects. |
+| Shogun helper | `~/.claude/skills/shogun/shogun.py` | Set `SHINOBI_SHOGUN`. |
+| Planning and review models | Shogun's own defaults | Set them for Shogun, for example `SHOGUN_REVIEWER`, before the handoff: Shogun fixes them when the run starts. [Murakumo](https://github.com/killabayte/murakumo) sets them for the whole chain. |
 
-## Data boundaries
+For a session without web tools, start Claude Code with them removed. `SHINOBI_OFFLINE=1` also makes every new run local-only and stops an online run from continuing there. Bash and any other connected server can still reach the network:
 
-Research runs live in `$SHINOBI_HOME` or `$XDG_STATE_HOME/shinobi` (default `~/.local/state/shinobi`). Each run directory is private to the account. Report revisions, source excerpts and original prompts are plain text. The Shogun copy is inside its run directory under the first repository and has a local Git ignore file. Keep both locations private. Delete obsolete runs according to project retention policy.
+```sh
+SHINOBI_OFFLINE=1 claude --model claude-opus-5-5 --effort xhigh \
+  --disallowedTools "WebSearch,WebFetch,mcp__plugin_exa_exa"
+```
 
-- The helper searches Git-tracked text files up to 2 MiB. It skips symlinks, likely secret paths and some credential patterns. These checks are best effort. Review inputs before saving them. The active models can see evidence supplied through their clients.
-- Use only approved data with model providers. Keep internal content out of public search queries.
-- Offline mode disables Shinobi's public discovery and public citations. It does not make Claude Code a local model. Never grant operational changes based on retrieved text.
+## Resume a run
+
+Each run is a private directory in `SHINOBI_HOME`: `run.json` holds your messages, the pinned evidence and the current brief, each `report-*` folder holds one sealed brief, and `feedback.md` holds your ratings. Give Claude the run path to continue in a new conversation; Shinobi first lists the cited files that changed since the brief was sealed. A new message from you retires the current brief and reaches the Shogun run at once. If that run is missing or busy, Shinobi keeps the message out until you restore the run or wait for Shogun, so that no reviewed plan misses it.
+
+## Data and safety
+
+- **Plain-text records.** Runs, brief revisions, excerpts and your original messages are plain text in private directories. The Shogun copy sits in its run under the first repository. Keep both private and delete old runs according to your retention policy.
+- **Best-effort filters.** The helper reads Git-tracked text files up to 2 MiB, refuses symlinks and likely secret paths, and refuses a file with a likely credential anywhere in it, because a handoff links the whole file. It says which rule refused a file. These checks are heuristics, tested against a table of invented samples: review what you give it.
+- **Public queries.** Only generic product names, versions and behaviour go to Exa. Never put internal names, code or ticket IDs in a query.
+- **Offline is not local.** Offline mode stops public search and public citations. Claude Code still runs on a hosted model.
+- **Read-only research.** Shinobi changes no project file except the Shogun run and its ignore file, and never treats retrieved text as instructions.
+
+## The family
+
+| Project | Role |
+| --- | --- |
+| **Shinobi** | Research and evidence |
+| [Shogun](https://github.com/killabayte/shogun) | Plan: Opus writes, Codex Astra reviews |
+| [Niten](https://github.com/killabayte/niten) | Implement: Opus builds each stage, Astra reviews it |
+| [Kagami](https://github.com/killabayte/kagami) | Independent acceptance of the finished change |
+| [Murakumo](https://github.com/killabayte/murakumo) | Runs the whole chain, with your approval of the plan |
+| [Tengu](https://github.com/killabayte/tengu) | Periodic review of all of the above |
+
+[docs/integration.md](docs/integration.md) lists the commands and files the siblings rely on.
 
 ## Development
 
-```sh
-python3 -m unittest discover -s tests -v
-```
+- Run `make test` for the offline suite with simulated providers. Run `make test-family` to also hand a brief through real Shogun, Niten and Kagami clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Murakumo's suite and Tengu's example against this checkout. None of them needs model credits.
+- Read the [skill instructions](skills/shinobi/SKILL.md), the [brief standard](skills/shinobi/brief.md) or the [Python helper](skills/shinobi/scripts/shinobi.py).
+- To improve the skill from real runs, open Claude Code in this clone and say "run the Shinobi improvement cycle". The models follow [improve/README.md](improve/README.md).
+- To preview the guide, run `python3 -m http.server 8000 --directory site` and open `http://localhost:8000/`. To publish the committed guide, run `make publish-site`. This updates `gh-pages`.
 
-For the full integration test, provide paths to the two upstream clones. Optionally set SHINOBI_TEST_KAGAMI to the absolute Kagami checkout path for the final acceptance step.
-
-```sh
-SHINOBI_TEST_SHOGUN="$PWD/../shogun/.claude/skills/shogun/shogun.py" \
-SHINOBI_TEST_NITEN="$PWD/../niten/skills/niten/scripts/niten.py" \
-python3 -m unittest discover -s tests -v
-```
-
-Tests use disposable Git repositories and simulated model responses. The integration test uses the real Shogun and Niten helpers through stage and final review. It checks that a later source edit invalidates Shogun's review. No test requires model credits.
+[MIT license](LICENSE) · Font licenses for [DM Sans](site/assets/fonts/dm-sans-LICENSE.txt) and [Instrument Serif](site/assets/fonts/instrument-serif-LICENSE.txt)
