@@ -1,4 +1,5 @@
 """Offline tests. Set SHINOBI_TEST_SHOGUN and SHINOBI_TEST_NITEN for upstream integration."""
+import fcntl
 import importlib.util
 import json
 import os
@@ -17,6 +18,7 @@ QUESTION = "Check the readiness probe in both services."
 # Invented samples. Argue a change to the credential pattern with this table.
 # Token-like samples are split so that secret scanners do not take this file for a leak.
 CREDENTIALS = [
+    'password = "correcthorse1!"',
     'DB_PASSWORD=hunter2hunter2',
     'db_password = "correcthorse1"',
     'AWS_SECRET_ACCESS_KEY=abcdEFGH1234abcd',
@@ -70,7 +72,7 @@ ORDINARY = [
     '  password: "{{ vault_db_password }}"',
     '    username, password = credentials',
 ]
-FAKE_SHOGUN = '''import json, sys
+FAKE_SHOGUN = '''import json, os, sys
 from pathlib import Path
 sys.stdin.read()
 run = Path.cwd() / ".shogun/plans/renamed"
@@ -79,7 +81,7 @@ run.mkdir()
 for name in ("state.json", "task.md"):
     (run / name).write_text("{}")
 (run / "context.md").write_text("## Binding sources\\n\\n## Context\\n\\n")
-print(json.dumps({"run": str(run), "status": "draft"}))
+print(json.dumps({"run": str(run), "status": os.environ.get("FAKE_STATUS", "draft")}))
 '''
 
 
@@ -266,6 +268,52 @@ class Research(unittest.TestCase):
         (self.app / "settings.yaml").write_text("replicas: 2\npassword: fictional-test-fixture\n")
         self.cmd("git", "-C", self.app, "add", "settings.yaml")
         self.assertIn("credential", self.cli("read", 1, "settings.yaml", 1, 1, fail=True))
+        (self.app / "settings.yaml").write_bytes(b"replicas: 2\r\npassword: fictional-test-fixture\r\n")
+        self.assertIn("credential", self.cli("read", 1, "settings.yaml", 1, 1, fail=True))
+
+    def test_publish_keeps_the_old_pair_on_failure(self):
+        sys.path.insert(0, str(TOOL.parent))
+        self.addCleanup(sys.path.remove, str(TOOL.parent))
+        helper = module("skills/shinobi/scripts/shinobi.py")
+        folder, dest = self.base / "sealed", self.base / "run"
+        (dest / "sources/shinobi").mkdir(parents=True)
+        folder.mkdir()
+        files = {}
+        for name in ("report.md", "evidence.json"):
+            (dest / "sources/shinobi" / name).write_text("old\n")
+            (folder / name).write_text("new\n")
+            files[name] = helper.sha(folder / name)
+        real, calls = os.rename, []
+        def failing(src, dst):
+            calls.append(dst)
+            if len(calls) == 2:
+                raise OSError(28, "No space left on device")
+            real(src, dst)
+        helper.os.rename = failing
+        try:
+            with self.assertRaises(OSError):
+                helper.publish(folder, dest, files)
+        finally:
+            helper.os.rename = real
+        self.assertEqual([p.name for p in (dest / "sources").iterdir()], ["shinobi"])
+        for name in files:
+            self.assertEqual((dest / "sources/shinobi" / name).read_text(), "old\n")
+        helper.publish(folder, dest, files)
+        self.assertEqual((dest / "sources/shinobi/report.md").read_text(), "new\n")
+        self.assertEqual([p.name for p in (dest / "sources").iterdir()], ["shinobi"])
+
+    def test_missing_shogun_run_is_never_dropped(self):
+        self.capture()
+        self.cli("seal", data=self.payload)
+        record = Path(self.run_id) / "run.json"
+        state = json.loads(record.read_text())
+        state["handoff"] = str(self.app / ".shogun/plans/gone")
+        record.write_text(json.dumps(state))
+        self.assertIn("missing", self.cli("turn", data="Staging only.", fail=True))
+        self.assertIn("missing", self.cli("handoff", fail=True))
+        self.assertEqual(self.cli("status")["turns"], 1)
+        self.assertEqual(self.cli("detach")["detached"], state["handoff"])
+        self.assertIsNone(self.cli("turn", data="Staging only.")["shogun_run"])
 
     def test_feedback(self):
         self.env["CLAUDE_EFFORT"] = "high"
@@ -362,6 +410,12 @@ class Research(unittest.TestCase):
         self.assertIn("format changed", self.cli("handoff", "--shogun", helper, fail=True))
         self.assertEqual([p.name for p in plans.iterdir()], [".gitignore"])
         self.assertEqual((plans / ".gitignore").read_text().splitlines()[-1], "*")
+        # Rules that already hide every run stay untouched, and a refused run is removed too.
+        (plans / ".gitignore").write_text("*\n!.gitignore\n")
+        self.env["FAKE_STATUS"] = "needs_input"
+        self.assertIn("usable", self.cli("handoff", "--shogun", helper, fail=True))
+        self.assertEqual([p.name for p in plans.iterdir()], [".gitignore"])
+        self.assertEqual((plans / ".gitignore").read_text(), "*\n!.gitignore\n")
 
     def test_internal_evidence_only(self):
         self.run_id = self.cli("init", "--repo", self.app, "--offline", data=QUESTION)["run"]
@@ -415,6 +469,21 @@ class Research(unittest.TestCase):
         self.assertIn("symlink", self.cli("turn", data="Ignored.", fail=True))
         copies.unlink()
         moved.rename(copies)
+        # A moved run is refused, never dropped.
+        elsewhere = run.with_name("moved")
+        run.rename(elsewhere)
+        self.assertIn("missing", self.cli("turn", data="Moved.", fail=True))
+        self.assertIn("missing", self.cli("handoff", fail=True))
+        elsewhere.rename(run)
+        # Shinobi waits for Shogun's lock and for ignore rules that cover every file of the run.
+        with (run / ".lock").open("a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertIn("Shogun is using", self.cli("turn", data="Held.", fail=True))
+        ignore = plans / ".gitignore"
+        saved = ignore.read_text()
+        ignore.write_text("*\n!*/\n!*.json\n")
+        self.assertIn("Git would track", self.cli("turn", data="Exposed.", fail=True))
+        ignore.write_text(saved)
         self.assertEqual(self.cli("status")["turns"], 2)
         # A correction after the review reaches the same Shogun run at once and sends it back to draft.
         added = self.cli("turn", data="Only the staging cluster.")
@@ -436,6 +505,12 @@ class Research(unittest.TestCase):
         self.assertTrue(self.cli("handoff")["updated"])
         self.assertEqual(len(sources()), 1)
         self.cli("seal", data=self.payload)
+        # If Shogun cannot register a newly cited file, nothing is removed or replaced.
+        (run / "sources").chmod(0o500)
+        self.cli("handoff", fail=True)
+        (run / "sources").chmod(0o700)
+        self.assertEqual(len(sources()), 1)
+        self.assertFalse(self.cli("status")["shogun_copies"])
         self.assertTrue(self.cli("handoff")["updated"])
         self.assertEqual(len(sources()), 2)
         self.assertTrue(self.cli("status")["shogun_copies"])
@@ -451,6 +526,7 @@ class Research(unittest.TestCase):
             self.assertEqual(verified["verdict"],"PASS")
         (self.ops / "values.yaml").write_text("kind: changed\n")
         self.assertNotEqual(sh("status")["status"], "reviewed")
+        self.assertEqual(self.cli("detach")["detached"], str(run))
 
 
 if __name__ == "__main__":

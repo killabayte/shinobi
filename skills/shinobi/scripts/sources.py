@@ -18,11 +18,12 @@ SENSITIVE = re.compile(
     r"(?<![A-Za-z0-9])(?:gh[pousr]_|github_pat_|sk-|xox[abprs]-)[A-Za-z0-9_-]{20,}|"
     r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|://[^/\s]+:[^/\s]+@|"
     r"(?i:\bbearer[ \t]+[A-Za-z0-9._~+/-]{20,})|"
-    # A key name, optionally prefixed, then a literal: quoted, or holding a digit, or filling its line
-    # without being a dotted reference such as var.db_password.
-    r"(?i:" + KEY + r"(?:['\"][\w/+=.-]{10,}['\"]|(?=[\w/+=.-]*\d)[\w/+=.-]{10,}))|"
+    # A key name, optionally prefixed, then a literal: quoted (not a template or variable), or holding
+    # a digit, or filling its line without being a dotted reference such as var.db_password.
+    # Lines may end in CRLF.
+    r"(?i:" + KEY + r"(?:['\"](?![{$%<])[^'\"\s]{10,}['\"]|(?=[\w/+=.-]*\d)[\w/+=.-]{10,}))|"
     r"(?im:^[ \t]*(?:export[ \t]+|-[ \t]+)?['\"]?" + KEY +
-    r"(?![A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+[ \t]*$)[\w/+=-][\w/+=.-]{9,}[ \t]*$)")
+    r"(?![A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+[ \t\r]*$)[\w/+=-][\w/+=.-]{9,}[ \t\r]*$)")
 
 
 def clean(value, label="text"):

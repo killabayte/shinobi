@@ -1,6 +1,6 @@
 # Cycle 0: alignment with the family
 
-Cycle 0 brought Shinobi in line with Shogun and Niten and reviewed its system design before the first improvement cycle. Two models reviewed the same pristine clones independently, at maximum effort, without seeing each other's report: Fable 5.2 in Claude Code and Astra 6.3 in Codex. Each reproduced its findings with the real helpers, disposable Git repositories and simulated providers. No model call was made inside a reproduction.
+Cycle 0 brought Shinobi in line with Shogun and Niten and reviewed its system design before the first improvement cycle. Two models reviewed the same pristine clones independently, without seeing each other's report (rounds 1 and 2 at maximum effort, round 3 at `xhigh`): Fable 5.2 in Claude Code and Astra 6.3 in Codex. Each reproduced its findings with the real helpers, disposable Git repositories and simulated providers. No model call was made inside a reproduction.
 
 | File | Content |
 | --- | --- |
@@ -9,6 +9,8 @@ Cycle 0 brought Shinobi in line with Shogun and Niten and reviewed its system de
 | [r1-fable.md](r1-fable.md) | Fable 5.2, round 1 |
 | [BRIEF-R2.md](BRIEF-R2.md) | The round-2 brief: blocking defects only, in the merged result |
 | `r2-astra.md`, `r2-fable.md` | Round 2 |
+| [BRIEF-R3.md](BRIEF-R3.md) | The round-3 brief: final readiness of pull request #1 |
+| `r3-astra.md`, `r3-fable.md` | Round 3, at `xhigh` effort |
 
 ## Where the reviews agreed
 
@@ -26,4 +28,8 @@ Cycle 0 brought Shinobi in line with Shogun and Niten and reviewed its system de
 | A correction after the handoff | Not raised | Reproduced: the old plan stays reviewed and Niten runs it | One Shogun run per research run (S7) |
 | Credential pattern | Screen the whole file | Reproduced misses and false refusals in both directions | Both (S6) |
 
-The ideas S1 to S16 in [`../../IDEAS.md`](../../IDEAS.md) name their source. The [ledger](../../LEDGER.md) records the cycle.
+The ideas S1 to S17 in [`../../IDEAS.md`](../../IDEAS.md) name their source. The [ledger](../../LEDGER.md) records the cycle.
+
+## Round 3
+
+Astra found five blocking defects in the round-2 fixes: a quoted value with punctuation and CRLF line ends passed the credential check, a moved repository detached the Shogun run, a failed registration still replaced the brief, one ignore exception could expose `evidence.json`, and the two copies were not replaced as one. All five are fixed, each with a test. Fable reported no blocking defect (GO) and five small fixes, all applied.

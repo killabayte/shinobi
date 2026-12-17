@@ -16,12 +16,12 @@ Field check to do: after <n> runs on the new version, expect <figure> to be <y>.
 ```
 
 ## Cycle 0, 2026-12-17: alignment with Shogun and Niten, and a design review (merged)
-Evidence: skill 5cc49aa; no real runs read; the suite passed with the Shogun, Niten and Kagami clones (16 tests before, 21 after), and so did Murakumo's suite and Tengu's example.
+Evidence: skill 5cc49aa; no real runs read; the suite passed with the Shogun, Niten and Kagami clones (16 tests before, 23 after), and so did Murakumo's suite and Tengu's example.
 Earlier cycles: none.
 Cause: two independent reviews of the helper, the skill, the launcher, the tests and every sibling contract (Fable 5.2 and Astra 6.3, maximum effort), then a second round on the merged result for blocking defects only.
-Change: README, guide, license, CI, Makefile and `improve/` in the family's form; the skill split into `SKILL.md` and `brief.md`; S1 and S3 to S13 applied on the Shinobi side; `scan`, the launcher and `models.json` removed. Words the models read: 1,120 -> 1,633.
+Change: README, guide, license, CI, Makefile and `improve/` in the family's form; the skill split into `SKILL.md` and `brief.md`; S1 and S3 to S13 applied on the Shinobi side; `scan`, the launcher and `models.json` removed. Words the models read: 1,120 -> 1,653.
 Prediction: none.
-Proof: `make test`, `make test-family`, `make test-callers`; round 2 found nine blocking defects (six from Astra, three from Fable) and one wrong README sentence, each fixed with a regression test or a sample in the credential table; both reviewers' reproductions pass on the final tree.
+Proof: `make test`, `make test-family`, `make test-callers`; round 2 found nine blocking defects (six from Astra, three from Fable) and one wrong README sentence; round 3, at `xhigh`, found five more in those fixes (Astra) and none (Fable, GO). Each defect is fixed with a regression test or a sample in the credential table.
 Result: ideas S1 to S16 recorded in `IDEAS.md`; the review rounds are in `research/cycle-0/`.
-Calls: 0 + 0 inside Shinobi; the reviews ran outside it (Codex 2, Claude 2).
+Calls: 0 + 0 inside Shinobi; the reviews ran outside it (Codex 3, Claude 3).
 Field check to do: after five real runs, every run has a rating in `feedback.md`, no Shogun run misses a later user turn, and `effort` in `run.json` matches the effort the user started with.

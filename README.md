@@ -81,7 +81,7 @@ SHINOBI_OFFLINE=1 claude --model claude-opus-5-5 --effort xhigh \
 
 ## Resume a run
 
-Each run is a private directory in `SHINOBI_HOME`: `run.json` holds your messages, the pinned evidence and the current brief, each `report-*` folder holds one sealed brief, and `feedback.md` holds your ratings. Give Claude the run path to continue in a new conversation; Shinobi first lists the cited files that changed since the brief was sealed. A new message from you retires the current brief and reaches the Shogun run at once.
+Each run is a private directory in `SHINOBI_HOME`: `run.json` holds your messages, the pinned evidence and the current brief, each `report-*` folder holds one sealed brief, and `feedback.md` holds your ratings. Give Claude the run path to continue in a new conversation; Shinobi first lists the cited files that changed since the brief was sealed. A new message from you retires the current brief and reaches the Shogun run at once. If that run is missing or busy, Shinobi keeps the message out until you restore the run or wait for Shogun, so that no reviewed plan misses it.
 
 ## Data and safety
 

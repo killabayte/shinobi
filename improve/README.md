@@ -9,7 +9,7 @@ The folder holds:
 - `README.md`: this cycle, step by step.
 - `IDEAS.md`: the backlog. One entry per idea, with its evidence, status and, for a rejected idea, what would reopen it.
 - `LEDGER.md`: one entry per cycle, appended and never edited.
-- `research/`: expert reviews behind a cycle. Cycle 0 holds the reviews that produced S1 to S10.
+- `research/`: expert reviews behind a cycle. Cycle 0 holds the reviews that produced S1 to S17.
 - `private/`: ignored by Git. Notes about real runs stay here.
 - Later, `cases/`, `expect/` and `replay.py`: invented research cases, their expected results and their runner. The first cycle that changes how Shinobi researches builds them.
 
@@ -22,7 +22,7 @@ The folder holds:
 - **Read the runs you collect, never operate them.** Read `run.json`, `report-*/` and `feedback.md` as files. Shinobi's commands take the run lock, `turn` and `seal` change the run, and Shogun's `status` can finish a pending draft. The cycle's own Shogun run in `.shogun/` is the exception.
 - **The owner's rules are fixed.** Shinobi is one researcher that delegates to no other agent. It sends only generic public questions to Exa. It never hands off a brief with a blocking question or a changed source, never edits the product and never starts Shogun's review or Niten. The default model and effort stay. The owner changes these outside a cycle.
 - **The siblings keep working.** Murakumo calls the helper and reads `SKILL.md` between `## 3.` and `## 4.`; [docs/integration.md](../docs/integration.md) lists every such contract. A change to one of them waits for the matching change in the sibling.
-- **The skill does not grow.** The models read `skills/shinobi/SKILL.md` and `brief.md`: 1,633 words at the start of cycle 1. A change that adds words removes as many, unless the owner allows more. Count them with the command in step 1.
+- **The skill does not grow.** The models read `skills/shinobi/SKILL.md` and `brief.md`: 1,653 words at the start of cycle 1. A change that adds words removes as many, unless the owner allows more. Count them with the command in step 1.
 - **At most 25 external model calls.** Count every Codex call and every `claude -p` call, including failed attempts and retries. At 25, stop and record the cycle as `inconclusive`.
 - **If a step needs a tool that does not exist, stop and tell the owner.** Building the tool is a cycle of its own.
 

@@ -24,7 +24,7 @@
 - **T1, T2 …** the user's turns, in order. The helper adds them; do not declare them.
 - **L1, L2 …** local line ranges captured with `read`. Do not declare them either. The brief marks lines that differ from the repository's last commit.
 - **W1** a web page, **P1** a paper: a canonical HTTPS locator, the version or section, the access date, a `quote` of at most 400 characters and a note. `seal` lists sources without a quote as `unquoted`: the reader cannot check them.
-- **I1** authorized internal material, such as a ticket: the same five fields, with a retrievable locator and its revision as `version`. Paraphrase it; never copy a secret.
+- **I1** authorized internal material, such as a ticket: `title`, `locator` (retrievable), `version` (its revision), `accessed` and `note`. It takes no quote. Paraphrase it; never copy a secret.
 
 Cite every declared source at least once.
 

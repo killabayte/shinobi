@@ -9,12 +9,13 @@ Run `python3 skills/shinobi/scripts/shinobi.py COMMAND` from the project. Every 
 | Command | Input | Output |
 | --- | --- | --- |
 | `init [--repo ROOT ...] [--offline] [--json]` | stdin: the request, or with `--json` an array of `{"original", "english"}` turns | `run`, `repos`, `turns`, `offline`, `effort` |
-| `turn RUN [--json]` | stdin as for `init` | `turns`, and `shogun_run` when the turn went into the exported Shogun run. Retires the current brief. Refuses, and records nothing, when that run exists but cannot take the turn. |
+| `turn RUN [--json]` | stdin as for `init` | `turns`, and `shogun_run` when the turn went into the exported Shogun run. Retires the current brief. Refuses, and records nothing, when that run is missing, busy or cannot take the turn. |
 | `read RUN REPO PATH START END` | none | `{"L<n>": {repo, path, start, end, sha256, excerpt}}`, numbered in call order |
 | `seal RUN` | stdin: the brief JSON in [brief.md](../skills/shinobi/brief.md) | `status` (`ready` or `needs_input`), `blockers`, `unquoted`, `report`, `evidence` |
-| `handoff RUN [--shogun PATH]` | none | `shogun_run`, `reused`, `updated`, `next`, `shogun_status` unless reused, and on a new run `reviewer` |
+| `handoff RUN [--shogun PATH]` | none | `shogun_run`, `reused`, `updated`, `next`; `reviewer` on a new run; `shogun_status` on an update |
 | `status RUN` | none, and takes no lock | `turns`, `repos`, `offline`, `local`, `revision`, `stale`, `shogun_run`, `shogun_copies`, `created`, `effort`, `feedback` |
 | `feedback RUN` | stdin: `{"rating": 1-5, "change": "..."}` | `feedback`, `rating`, `revision` |
+| `detach RUN` | none | `detached`: the Shogun run the next handoff will no longer update |
 
 `SHINOBI_HOME` selects the run directory (default `$XDG_STATE_HOME/shinobi` or `~/.local/state/shinobi`). `SHINOBI_OFFLINE=1` makes `init` local-only and refuses to continue an online run. `SHINOBI_SHOGUN` selects `shogun.py`.
 
@@ -22,7 +23,7 @@ Run `python3 skills/shinobi/scripts/shinobi.py COMMAND` from the project. Every 
 
 - `RUN/report-*/report.md` and `evidence.json` (`"schema": "shinobi/v1"`; fields are only added): the sealed brief. `evidence.json` also records the `run` ID, `sealed_at`, `skill` (a SHA-256 of the instructions and helper code that sealed it), each repository's `head` at the seal, `committed` for each local source and an optional `quote` for each public one.
 - In the Shogun run: `sources/shinobi/report.md` and `sources/shinobi/evidence.json`, byte for byte the sealed files; one `sources/` link per cited local file, made by Shogun's own `init --source` and, for a later brief, `source RUN FILE...`; the first turn as `task.md`; later turns as Markdown quotes at the end of `## Clarifications (exact, in English)` in `context.md`, so that no user text can open a new `## ` section. A turn added after the handoff is written there at once.
-- `.shogun/plans/.gitignore` whose last rule is `*`, written before Shogun's `init`; `git check-ignore` must confirm it before Shinobi writes into a run. Shinobi refuses symlinks inside the run, and on a later brief removes the source links it made for files the brief no longer cites.
+- `.shogun/plans/.gitignore` whose last rule is `*`, written before Shogun's `init`; `git check-ignore` must confirm every file of the run before Shinobi writes into it. Shinobi writes only while it holds Shogun's run lock (`RUN/.lock`), refuses symlinks inside the run, swaps the two brief files in as one folder, and on a later brief removes the source links it made for files the brief no longer cites, after Shogun has registered the new ones.
 
 ## What each sibling uses
 

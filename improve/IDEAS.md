@@ -24,7 +24,7 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 ## S4. Shogun owns the text it receives (open, Shogun; Shinobi side accepted 0)
 
 - **Problem.** Shinobi edits Shogun's seeded headings by text (`shinobi.py:129-146`). A renamed heading left half-made runs behind (Fable R3; Astra Part B item 4), and a failed `init` left private files visible to `git add`.
-- **Change.** Done in Shinobi: `.shogun/plans/.gitignore` is written before `init` with `*` as its last rule, `git check-ignore` confirms it, and a run the handoff could not finish is removed. Open in Shogun: a `note RUN SECTION` command (Fable) or an intake that takes the task, clarifications and snapshots as data (Astra), so that the headings become Shogun's concern. Coordinate with Shogun I2 and Niten N5 and N6.
+- **Change.** Done in Shinobi: `.shogun/plans/.gitignore` is written before `init` with `*` as its last rule, `git check-ignore` confirms every file of the run before each write, and a run the handoff could not finish is removed. Open in Shogun: a `note RUN SECTION` command (Fable) or an intake that takes the task, clarifications and snapshots as data (Astra), so that the headings become Shogun's concern. Coordinate with Shogun I2 and Niten N5 and N6.
 - **Check.** `test_failed_handoff_leaves_nothing`.
 
 ## S5. The sealed brief decides what a handoff exports (accepted 0)
@@ -36,15 +36,16 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 ## S6. Credential filters that hold in both directions (accepted 0)
 
 - **Problem.** `read` screened only the excerpt, but the handoff links the whole file (Astra). The pattern had no left boundary before `sk-` and a word boundary before `password`: it refused `ecs/task-definition-production-api.json` and "risk-based-authentication-policy", and passed `DB_PASSWORD=...` into the brief Shogun's reviewer reads; 9 of 18 invented credentials passed and 5 of 16 ordinary lines were refused (Fable R7). Seven refusals shared one message.
-- **Change.** `read` screens the whole file, so the pattern must be narrow: a value after a key counts only when it is quoted, holds a digit, or fills the rest of its line without being a dotted reference such as `var.db_password` (Fable's round-2 candidate; the first version refused 18 of 31 ordinary samples and 16 standard-library modules). The separator stays on one line, so a `secret:` key followed by `secretName:` is not taken for a value. Each refusal names its rule and suggests an internal source without the value.
+- **Change.** `read` screens the whole file, so the pattern must be narrow: a value after a key counts only when it is quoted, holds a digit, or fills the rest of its line without being a dotted reference such as `var.db_password` (Fable's round-2 candidate; the first version refused 18 of 31 ordinary samples and 16 standard-library modules). A quoted value may hold any character but a template or variable start (Astra, round 3), and a line may end in CRLF. The separator stays on one line, so a `secret:` key followed by `secretName:` is not taken for a value. Each refusal names its rule and suggests an internal source without the value.
 - **Check.** `test_credential_patterns` (a table of invented samples: argue a pattern change with it), `test_credential_anywhere_in_file`, `test_read`.
+- **Known misses (watch).** Letter-only values after a dotted or flag-style key, or before a trailing comment, pass: `db.password=correcthorsebattery`, `password: SuperSecretValue # prod`, `--password=correcthorsebattery` (Fable, round 3: 12 of 40 further samples). Widening the pattern for them refused more ordinary code; add such samples to the table before any change.
 - **Later (watch).** The private-path rule refuses `templates/secret.yaml`, common in Helm charts. Narrow it when counted refusals in real runs show the cost.
 
 ## S7. One Shogun run per research run (accepted 0)
 
 - **Problem.** After a handoff, a new user turn made the next handoff create a second Shogun run; the first stayed `reviewed`, did not hold the correction, and Niten started on it (Fable R11). Only a sentence in the skill asked the model to warn the user.
-- **Change.** `turn` appends the new message to the exported run's Clarifications at once. Shogun's review fingerprint covers `context.md`, so the plan returns to draft and Niten refuses it (Fable R12). The next `handoff` registers newly cited files with Shogun's `source`, removes the links Shinobi made for files no longer cited, and replaces the two copies, verified as bytes, in the same run. If the run exists but cannot take the turn, `turn` records nothing and asks for a repair: a recorded turn that never reached the plan would leave it reviewed (Astra, round 2).
-- **Check.** `test_full_pipeline`: reviewed, corrected, back to draft, updated, reviewed again; a quoted heading, a symlinked copy folder, a dropped and a removed source link, and a brief with Windows line endings.
+- **Change.** `turn` appends the new message to the exported run's Clarifications at once. Shogun's review fingerprint covers `context.md`, so the plan returns to draft and Niten refuses it (Fable R12). The next `handoff` registers newly cited files with Shogun's `source`, removes the links Shinobi made for files no longer cited, and replaces the two copies, verified as bytes, in the same run. If the run cannot take the turn, `turn` records nothing and asks for a repair: a recorded turn that never reached the plan would leave it reviewed (Astra, round 2). A missing run is never dropped silently; `detach RUN` forgets it on the user's word (Astra, round 3). Shinobi writes only under Shogun's run lock, registers new links before it removes old ones, and swaps the two copies in as one folder (Astra, round 3).
+- **Check.** `test_full_pipeline`: reviewed, corrected, back to draft, updated, reviewed again; a quoted heading, a symlinked copy folder, a moved run, a held lock, a later ignore exception, a failed registration, a dropped and a removed source link, and a brief with Windows line endings. `test_publish_keeps_the_old_pair_on_failure`, `test_missing_shogun_run_is_never_dropped`.
 
 ## S8. Say what each source proves (accepted 0; fetch log open)
 
@@ -95,6 +96,10 @@ The proof for a change to how Shinobi researches (`improve/README.md`, step 6). 
 ## S15. Check the recorded messages against the conversation (open)
 
 Step 1 relies on the model to capture every relevant user turn. A check that compares the recorded turns with the session transcript would show a missed correction. It needs a source of the transcript that the helper may read; find one before building anything.
+
+## S17. Line numbers that match an editor (watch)
+
+`read` splits lines with Python's `splitlines()`, which also breaks at a form feed and U+2028, so its line numbers can differ from an editor's in files that hold them (Fable, round 3). Unchanged since 5cc49aa.
 
 ## S16. Read each file once per validation (watch)
 
