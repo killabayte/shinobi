@@ -10,15 +10,15 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Change.** Each clarification goes in as a Markdown quote. The exact wording stays in `evidence.json`.
 - **Check.** `test_full_pipeline` hands over a correction with a `## ` line and finds it quoted, with no new section.
 
-## S2. A caller binds each citation to the lines its researcher saw (open, Murakumo)
+## S2. A caller binds each citation to the lines its researcher saw (Kurama candidate)
 
-- **Problem.** Murakumo saves Claude's research answer, then calls `read` on the working tree (`musubi/clients.py:152-186`). A file edited between the two is sealed against a claim it no longer supports. Reproduced by Astra with a simulated run.
-- **Change.** In the caller: carry a short excerpt per local citation and compare it with the `excerpt` that `read` returns before `seal`. Shinobi's output already has what is needed. Wait until the caller's rename is done.
+- Kurama now asks for an exact excerpt per local citation and compares it with `read` before `seal`. A stale citation stops the run before planning.
 
-## S3. A fact needs evidence beyond the user's words (accepted 0; caller prompt open)
+## S3. A fact needs evidence beyond the user's words (accepted 0, Kurama candidate)
 
 - **Problem.** A `fact` could cite only user turns (`report.py:57-71`). The old `test_no_match_explained` sealed a fact on the request alone. Found by Astra.
-- **Change.** New kind `requirement` for what the user asked, citing a T source. A `fact` that cites only user turns is recorded as a `requirement`, so the brief never shows a fact on the user's words alone. Refusing it instead would cost Murakumo a paid research call, because its prompt (`musubi/clients.py:159-162`) does not offer the kind yet (Fable, round 2). Refuse only after the caller lists `requirement`.
+- **Change.** Kurama now offers `requirement` with a T source. Keep relabelling a user-only fact for other researchers too. The brief stays accurate without another call.
+
 - **Check.** `test_no_match_explained`.
 
 ## S4. Shogun owns the text it receives (open, Shogun; Shinobi side accepted 0)
@@ -61,12 +61,12 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Decision.** Removed: a false "no match" is worse than no tool. The path and credential rules stay where text is stored: `read`, `seal`, `init` and `turn`.
 - **Reopen when** real runs show the model reading private files through its own search tools.
 
-## S10. No launcher; the skill pins itself; downstream models belong downstream (accepted 0; Kagami note open)
+## S10. No launcher; the skill pins itself; downstream models belong downstream (accepted 0, note closed)
 
 - **Problem.** `tools/session.py --shinobi` returned before it built the pair's settings, so the handoff pinned Shogun's default reviewer while the pair session gave Niten another one (Fable R1). The launcher pasted the whole skill into the system prompt while the installed skill loaded too. `models.json` held settings that Shogun, Niten, Kagami and Murakumo each own.
 - **Decision.** `tools/session.py` and `models.json` are gone. The skill's frontmatter pins `model`, `effort` and `disallowed-tools` for the `/shinobi` turn; the README gives one `claude` start line for a whole session and one for a session without web tools, and `SHINOBI_OFFLINE=1` makes every new run local-only. Astra preferred a small launcher for the hard offline mode; the start line gives the same guarantee, and Shogun and Niten have no launcher.
 - **Also removed.** The `~/.agents` link cleanup, the `--search` branch of the mock Codex, the `NITEN_SHOGUN` fallback in the helper, the `searches` field, the name Kusanagi and `docs/model-upgrades.md`.
-- **Open.** `kagami/README.md` still says it accepts Shinobi's `models.json`.
+- Kagami removed the stale shared settings note.
 - **Reopen when** users often need the profile for a whole session and forget the start line.
 
 ## S11. A run that can be resumed and counted (accepted 0)
@@ -76,18 +76,17 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Check.** `test_dirty_worktree_and_drift`, `test_feedback`.
 - **Field check.** Whether `CLAUDE_EFFORT` shows the skill's `xhigh` in a session started at `high` is unverified. Compare it on the first real runs before any cycle relies on it.
 
-## S12. A published caller contract (accepted 0; research-policy file open)
+## S12. A published caller contract (accepted 0, policy candidate)
 
-- **Problem.** Murakumo cuts its research policy out of `SKILL.md` between `## 3.` and `## 4.` (`musubi/clients.py:153-154`). A restyle made it exit with `IndexError`; an inserted step made it send the wrong section, and all its tests still passed (Fable R5, R5b). Nothing in Shinobi named the contract.
-- **Change.** `docs/integration.md` lists every command, reply and imported function. `test_murakumo_contract` keeps the slice and the imports working. CI and `make test-callers` run Murakumo's suite and Tengu's example against the checkout at pinned commits.
-- **Open.** A `skills/shinobi/research-policy.md` that the skill and the caller both read whole. Order: Shinobi adds it and keeps its headings, the caller switches, then Shinobi may restyle `SKILL.md`. Wait until the caller's rename is done.
+- Heading edits used to break the caller’s prompt. Both readers now use the whole `research-policy.md`. The seal includes it in the skill digest. Keep the two public preflights and the caller suite.
+- Kagami K18 and Tengu T5. Update the caller name and pins. Tengu now runs its own read experiment.
 
-## S13. The installer only links (accepted 0; caller note open)
+## S13. The installer only links (accepted 0, caller candidate)
 
 - **Problem.** `install.py` installed a third-party plugin without asking and refused to link the skill while the plugin was disabled (Fable). The siblings' installers only link. Local-only research does not need Exa.
-- **Change.** `install.py` links the skill and reports the plugin's state with the one command that installs it. `exa.require()` stays for Murakumo.
+- **Change.** `install.py` links the skill and reports the plugin's state with the one command that installs it. `exa.require()` stays for Kurama.
 - **Check.** `test_install`.
-- **Open.** Murakumo's README says Shinobi's installer installs Exa, and Murakumo requires the plugin for local runs too.
+- Kurama corrected its setup and skips Exa for local research.
 
 ## S14. Research cases and their runner (open)
 

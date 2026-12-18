@@ -330,12 +330,10 @@ class Research(unittest.TestCase):
         evidence = json.loads(Path(sealed["evidence"]).read_text())
         self.assertEqual(len(evidence["skill"]), 64)
 
-    def test_murakumo_contract(self):
-        """Murakumo slices SKILL.md and imports two modules (musubi/clients.py). Keep them working."""
-        text = (ROOT / "skills/shinobi/SKILL.md").read_text(encoding="utf-8")
-        policy = text.split("## 3.", 1)[1].split("## 4.", 1)[0]
-        self.assertIn("Exa", policy)
-        self.assertNotIn("handoff RUN", policy)
+    def test_kurama_contract(self):
+        skill = ROOT / "skills/shinobi"
+        self.assertIn("research-policy.md", (skill / "SKILL.md").read_text())
+        self.assertIn("Exa", (skill / "research-policy.md").read_text())
         for name, attr in (("tools/exa.py", "require"), ("skills/shinobi/scripts/sources.py", "clean")):
             self.assertTrue(callable(getattr(module(name), attr)))
 

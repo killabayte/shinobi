@@ -59,7 +59,8 @@ def skill_digest():
     """Which instructions and helper code sealed a revision, for later improvement cycles."""
     here = Path(__file__).resolve().parent
     digest = hashlib.sha256()
-    for path in (here.parent / "SKILL.md", here.parent / "brief.md", here / "shinobi.py",
+    for path in (here.parent / "SKILL.md", here.parent / "brief.md", here.parent / "research-policy.md",
+                 here / "shinobi.py",
                  here / "report.py", here / "sources.py"):
         if path.is_file():
             digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")

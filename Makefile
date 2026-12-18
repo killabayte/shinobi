@@ -18,13 +18,12 @@ test-family:
 	SHINOBI_TEST_KAGAMI="$(abspath $(FAMILY))/kagami" \
 	python3 -m unittest discover -s tests -v
 
-# Murakumo's suite and Tengu's example against this checkout, linked into a temporary family folder.
+# Test Kurama with this checkout as Shinobi.
 test-callers:
 	@set -eu; family=$$(mktemp -d); trap 'rm -rf "$$family"' EXIT; \
-	for name in shogun niten kagami murakumo tengu; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
+	for name in shogun niten kagami kurama tengu; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
 	ln -s "$(CURDIR)" "$$family/shinobi"; \
-	(cd "$$family/murakumo" && TEST_FAMILY="$$family" python3 -m unittest discover -s tests); \
-	python3 "$$family/tengu/examples/shinobi_reads.py" skills/shinobi/scripts > /dev/null && echo "Tengu example OK"
+	(cd "$$family/kurama" && TEST_FAMILY="$$family" python3 -m unittest discover -s tests)
 
 # Publish just the committed static files; concurrent updates fail a normal fast-forward push.
 publish-site:

@@ -25,3 +25,7 @@ Proof: `make test`, `make test-family`, `make test-callers`; round 2 found nine 
 Result: ideas S1 to S16 recorded in `IDEAS.md`; the review rounds are in `research/cycle-0/`.
 Calls: 0 + 0 inside Shinobi; the reviews ran outside it (Codex 3, Claude 3).
 Field check to do: after five real runs, every run has a rating in `feedback.md`, no Shogun run misses a later user turn, and `effort` in `run.json` matches the effort the user started with.
+
+## Kurama follow-up · 2026-12-18 (candidate)
+
+S2, S3, S10, S12, S13, Kagami K18 and Tengu T5 on 355d937. Publish the research policy first. After Kurama cac8011 switched, point the skill at the same file. Move CI to Kagami a686267 and Kurama’s branch, leaving the read trial to Tengu. All 23 family tests and Kurama’s 28 tests passed. Move the caller pin after merge. No live calls.

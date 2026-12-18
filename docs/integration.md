@@ -21,6 +21,8 @@ Run `python3 skills/shinobi/scripts/shinobi.py COMMAND` from the project. Every 
 
 ## Files
 
+- Read `skills/shinobi/research-policy.md` whole for the public research rules.
+
 - `RUN/report-*/report.md` and `evidence.json` (`"schema": "shinobi/v1"`; fields are only added): the sealed brief. `evidence.json` also records the `run` ID, `sealed_at`, `skill` (a SHA-256 of the instructions and helper code that sealed it), each repository's `head` at the seal, `committed` for each local source and an optional `quote` for each public one.
 - In the Shogun run: `sources/shinobi/report.md` and `sources/shinobi/evidence.json`, byte for byte the sealed files; one `sources/` link per cited local file, made by Shogun's own `init --source` and, for a later brief, `source RUN FILE...`; the first turn as `task.md`; later turns as Markdown quotes at the end of `## Clarifications (exact, in English)` in `context.md`, so that no user text can open a new `## ` section. A turn added after the handoff is written there at once.
 - `.shogun/plans/.gitignore` whose last rule is `*`, written before Shogun's `init`; `git check-ignore` must confirm every file of the run before Shinobi writes into it. Shinobi writes only while it holds Shogun's run lock (`RUN/.lock`), refuses symlinks inside the run, swaps the two brief files in as one folder, and on a later brief removes the source links it made for files the brief no longer cites, after Shogun has registered the new ones.
@@ -31,10 +33,10 @@ Run `python3 skills/shinobi/scripts/shinobi.py COMMAND` from the project. Every 
 | --- | --- |
 | Shogun | Shinobi calls its `init --source FILE` and `source RUN FILE...`, and edits the three seeded headings `## Binding sources`, `## Background` and `## Clarifications (exact, in English)`. Shinobi finds them as Shogun does, by lines that start with `## `. If they change, `handoff` stops and removes the run it just made, and `turn` refuses until the run is repaired or deleted. Shogun's review fingerprint covers `context.md` and `sources/`, which is what sends a corrected run back to draft. |
 | Niten, Kagami | Nothing directly. They read the Shogun run. Kagami's `RESEARCH_GAP` verdict means: run Shinobi again. |
-| Murakumo | Calls `init --json`, `read`, `seal` and `handoff` (`musubi/clients.py`, `musubi/engine.py`). Imports `tools/exa.py` (`require()`) and `skills/shinobi/scripts/sources.py` (`clean(text, label)`). Uses the text of `SKILL.md` between `## 3.` and `## 4.` as its research policy. |
+| Kurama | Calls `init --json`, `read`, `seal` and `handoff`. Compares each excerpt before sealing and reads the whole policy. The public preflights are `tools/exa.py` → `require()` for online runs and `skills/shinobi/scripts/sources.py` → `clean(text, label)` before saving user input. |
 | Tengu | Reviews this repository. `examples/shinobi_reads.py` imports `report.check_local`, `sources.read`, `sources.selection` and `sources.repository`. |
 
-Shinobi sets only its own model and effort, in the skill's frontmatter. Shogun, Niten and Kagami keep their own model settings; Murakumo sets them for the whole chain.
+Shinobi sets only its own model and effort, in the skill's frontmatter. Shogun, Niten and Kagami keep their own model settings; Kurama sets them for the whole chain.
 
 ## Tested revisions
 
@@ -42,8 +44,8 @@ Shinobi sets only its own model and effort, in the skill's frontmatter. Shogun, 
 | --- | --- | --- |
 | Shogun | e6a372e | CI and `make test-family` |
 | Niten | b346afa | CI and `make test-family` |
-| Kagami | 3b224d9 | CI and `make test-family` |
-| Murakumo | 219bc21 | CI runs its suite with `TEST_FAMILY` set to a folder that holds this checkout as `shinobi` |
-| Tengu | 9b18387 | CI runs `examples/shinobi_reads.py`; Murakumo's suite also loads it |
+| Kagami | a686267 | CI and `make test-family` |
+| Kurama | cac8011 | CI runs its suite with `TEST_FAMILY` set to a folder that holds this checkout as `shinobi` |
+| Tengu | 22a5ae9 | Kurama checks the native skill. Tengu runs its own example. |
 
-To move a pin, run `make test-family` against the new sibling commit, then update `.github/workflows/ci.yml` and this table in the same pull request.
+Move the Kurama branch pin after merge. To move a pin, run `make test-family` and `make test-callers` against the new sibling commit, then update `.github/workflows/ci.yml` and this table in the same pull request.

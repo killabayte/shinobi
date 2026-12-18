@@ -34,21 +34,21 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: killabayte/kagami
-          ref: 3b224d98237a6eb9037c23a4daadef8678f25f17
+          ref: a68626703063935ed5780569f99d4a2352e7b092
           path: .contract/kagami
           persist-credentials: false
-      - name: Check out the Murakumo caller contract
+      - name: Check out the Kurama caller contract
         uses: actions/checkout@v4
         with:
-          repository: killabayte/murakumo
-          ref: 219bc2132db5d2f4f69c7c4c5df2646d930b6ecf
-          path: .contract/murakumo
+          repository: killabayte/kurama
+          ref: cac801105db21644bab28f605cb10ec64d12442f
+          path: .contract/kurama
           persist-credentials: false
-      - name: Check out Tengu, which Murakumo also loads
+      - name: Check out Tengu for the native skill handoff
         uses: actions/checkout@v4
         with:
           repository: killabayte/tengu
-          ref: 9b1838730e0c04697b1f4144a971407d088483d3
+          ref: 22a5ae99215afb002bc24e5f61698102c66c128a
           path: .contract/tengu
           persist-credentials: false
       - run: python -m unittest discover -s tests -v
@@ -56,10 +56,9 @@ jobs:
           SHINOBI_TEST_SHOGUN: ${{ github.workspace }}/.contract/shogun/.claude/skills/shogun/shogun.py
           SHINOBI_TEST_NITEN: ${{ github.workspace }}/.contract/niten/skills/niten/scripts/niten.py
           SHINOBI_TEST_KAGAMI: ${{ github.workspace }}/.contract/kagami
-      - name: Run Murakumo's suite against this checkout
+      - name: Run Kurama's suite against this checkout
         run: |
           ln -s "$GITHUB_WORKSPACE" .contract/shinobi
-          cd .contract/murakumo
+          cd .contract/kurama
           TEST_FAMILY="$GITHUB_WORKSPACE/.contract" python -m unittest discover -s tests -v
-      - run: python .contract/tengu/examples/shinobi_reads.py skills/shinobi/scripts > /dev/null
       - run: node --check site/guide.js

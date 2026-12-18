@@ -1,4 +1,4 @@
-"""Check the official Exa plugin in the active Claude Code configuration. Murakumo imports require()."""
+"""Check the official Exa plugin in the active Claude Code configuration. Kurama imports require()."""
 import json
 import subprocess
 
