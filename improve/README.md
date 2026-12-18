@@ -21,7 +21,7 @@ The folder holds:
 - **Private stays private.** Runs hold other projects' requests, code excerpts and decisions. Copy nothing from a run or from `improve/private/` into anything that Git or GitHub publishes: a tracked file, a commit message, a branch name, or the title, text and comments of a pull request. Write causes in your own words and give counts. Research cases are invented.
 - **Read the runs you collect, never operate them.** Read `run.json`, `report-*/` and `feedback.md` as files. Shinobi's commands take the run lock, `turn` and `seal` change the run, and Shogun's `status` can finish a pending draft. The cycle's own Shogun run in `.shogun/` is the exception.
 - **The owner's rules are fixed.** Shinobi is one researcher that delegates to no other agent. It sends only generic public questions to Exa. It never hands off a brief with a blocking question or a changed source, never edits the product and never starts Shogun's review or Niten. The default model and effort stay. The owner changes these outside a cycle.
-- **The siblings keep working.** Murakumo calls the helper and reads `SKILL.md` between `## 3.` and `## 4.`; [docs/integration.md](../docs/integration.md) lists every such contract. A change to one of them waits for the matching change in the sibling.
+- **The siblings keep working.** Kurama calls the helper and reads all of `research-policy.md`. See [the integration contracts](../docs/integration.md). A change to one of them waits for the matching change in the sibling.
 - **The skill does not grow.** The models read `skills/shinobi/SKILL.md` and `brief.md`: 1,653 words at the start of cycle 1. A change that adds words removes as many, unless the owner allows more. Count them with the command in step 1.
 - **At most 25 external model calls.** Count every Codex call and every `claude -p` call, including failed attempts and retries. At 25, stop and record the cycle as `inconclusive`.
 - **If a step needs a tool that does not exist, stop and tell the owner.** Building the tool is a cycle of its own.
@@ -51,14 +51,14 @@ cat skills/shinobi/SKILL.md skills/shinobi/brief.md | wc -w
 
 ### 2. Collect
 
-Ask the owner which runs to read. Shinobi's runs are in `SHINOBI_HOME` (default `~/.local/state/shinobi`); Murakumo keeps its research runs under its own state folder. Check that `git check-ignore improve/private/x` prints a path before you write there.
+Ask the owner which runs to read. Shinobi's runs are in `SHINOBI_HOME` (default `~/.local/state/shinobi`). Kurama keeps research in each run’s `research/` folder. Check that `git check-ignore improve/private/x` prints a path before you write there.
 
 Create `improve/private/cases.md` in every cycle, even when it says `0 selected runs`. For each selected run made since the last cycle, write one entry in your own words:
 
 | Signal | Where it is |
 | --- | --- |
 | What the brief led to | The owner: the plan was used, changed or dropped, and why. Write `unknown` without evidence. It is the strongest signal. |
-| Facts the research missed | Findings in the exported Shogun run's `history/review-*.json` that a fact available at research time would have prevented; Kagami `RESEARCH_GAP` verdicts; Murakumo research re-entries. Count a miss only when the fact was reachable and authorized then. |
+| Facts the research missed | Check Shogun’s `history/review-*.json`, Kagami `RESEARCH_GAP` verdicts and returns to research in Kurama. Count a miss only when the fact was reachable and authorized then. |
 | Blocking questions | `gaps` in each `report-*/evidence.json`, and how many revisions a run needed. |
 | User corrections | Turns after the first in `run.json`, and the briefs they retired. |
 | Rejected seals | Missing: the helper keeps no record of them. Ask the owner, or leave out. |
@@ -108,7 +108,7 @@ Implement the plan there with Niten: start it on the cycle's Shogun run with `--
 | What changed | Proof |
 | --- | --- |
 | Helper code, the seal or the handoff | A test that fails on `main` and passes on the candidate, with real disposable Git repositories and simulated providers, and `make test-family`. |
-| A sibling contract | The above, and `make test-callers` in the candidate's worktree: Murakumo's suite and Tengu's example against the candidate. |
+| A sibling contract | Also run `make test-callers` in the candidate’s worktree to test Kurama against it. |
 | How Shinobi researches (`SKILL.md`, `brief.md`) | Every research case through both versions, as below. Until `replay.py` exists, building it is the cycle. |
 | Time or cost | Both versions on the same cases with the same model and effort: the predicted saving and the same results. |
 | `cases/`, `expect/`, `replay.py` | The owner reads the change, and the candidate's runner, run twice on `main`'s skill under two labels, gives the same result on every case both times. Never in the same pull request as a change to the skill. |
