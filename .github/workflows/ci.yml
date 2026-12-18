@@ -20,35 +20,35 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: killabayte/shogun
-          ref: e6a372eb1f710ec8a3b00182d99a39c749c28280
+          ref: 8659c37b3fffbbb9ca425a39a90217813cd2be78
           path: .contract/shogun
           persist-credentials: false
       - name: Check out the Niten execution contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/niten
-          ref: b346afa11b02ae4f819dafbde4641873a9bc300c
+          ref: 8e9080359add8914605c715fc889d95cac370ada
           path: .contract/niten
           persist-credentials: false
       - name: Check out the Kagami acceptance contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/kagami
-          ref: a68626703063935ed5780569f99d4a2352e7b092
+          ref: d493b188c8e357f09c563071aa4d5a276dc7cd18
           path: .contract/kagami
           persist-credentials: false
       - name: Check out the Kurama caller contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/kurama
-          ref: cac801105db21644bab28f605cb10ec64d12442f
+          ref: de321b6a4caf0d0af7d30938db34fb87fc5745ad
           path: .contract/kurama
           persist-credentials: false
       - name: Check out Tengu for the native skill handoff
         uses: actions/checkout@v4
         with:
           repository: killabayte/tengu
-          ref: 22a5ae99215afb002bc24e5f61698102c66c128a
+          ref: 1e234bddeea4e1890eeae9b5600198d0709be572
           path: .contract/tengu
           persist-credentials: false
       - run: python -m unittest discover -s tests -v
