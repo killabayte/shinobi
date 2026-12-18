@@ -21,6 +21,8 @@ Run `python3 skills/shinobi/scripts/shinobi.py COMMAND` from the project. Every 
 
 ## Files
 
+- Read `skills/shinobi/research-policy.md` whole for the public research rules.
+
 - `RUN/report-*/report.md` and `evidence.json` (`"schema": "shinobi/v1"`; fields are only added): the sealed brief. `evidence.json` also records the `run` ID, `sealed_at`, `skill` (a SHA-256 of the instructions and helper code that sealed it), each repository's `head` at the seal, `committed` for each local source and an optional `quote` for each public one.
 - In the Shogun run: `sources/shinobi/report.md` and `sources/shinobi/evidence.json`, byte for byte the sealed files; one `sources/` link per cited local file, made by Shogun's own `init --source` and, for a later brief, `source RUN FILE...`; the first turn as `task.md`; later turns as Markdown quotes at the end of `## Clarifications (exact, in English)` in `context.md`, so that no user text can open a new `## ` section. A turn added after the handoff is written there at once.
 - `.shogun/plans/.gitignore` whose last rule is `*`, written before Shogun's `init`; `git check-ignore` must confirm every file of the run before Shinobi writes into it. Shinobi writes only while it holds Shogun's run lock (`RUN/.lock`), refuses symlinks inside the run, swaps the two brief files in as one folder, and on a later brief removes the source links it made for files the brief no longer cites, after Shogun has registered the new ones.
