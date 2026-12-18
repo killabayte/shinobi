@@ -70,7 +70,7 @@ Shogun fingerprints everything under `sources/`, so an edited copy of the brief 
 | Public search | The official Exa plugin | Required for online research. Say "offline" or "local sources only" to skip it. |
 | Run records | `~/.local/state/shinobi` | Set `SHINOBI_HOME`, or `XDG_STATE_HOME`. Keep it outside your projects. |
 | Shogun helper | `~/.claude/skills/shogun/shogun.py` | Set `SHINOBI_SHOGUN`. |
-| Planning and review models | Shogun's own defaults | Set them for Shogun, for example `SHOGUN_REVIEWER`, before the handoff: Shogun fixes them when the run starts. [Murakumo](https://github.com/killabayte/murakumo) sets them for the whole chain. |
+| Planning and review models | Shogun's own defaults | Set them for Shogun, for example `SHOGUN_REVIEWER`, before the handoff: Shogun fixes them when the run starts. [Kurama](https://github.com/killabayte/kurama) sets them for the whole chain. |
 
 For a session without web tools, start Claude Code with them removed. `SHINOBI_OFFLINE=1` also makes every new run local-only and stops an online run from continuing there. Bash and any other connected server can still reach the network:
 
@@ -99,14 +99,14 @@ Each run is a private directory in `SHINOBI_HOME`: `run.json` holds your message
 | [Shogun](https://github.com/killabayte/shogun) | Plan: Opus writes, Codex Astra reviews |
 | [Niten](https://github.com/killabayte/niten) | Implement: Opus builds each stage, Astra reviews it |
 | [Kagami](https://github.com/killabayte/kagami) | Independent acceptance of the finished change |
-| [Murakumo](https://github.com/killabayte/murakumo) | Runs the whole chain, with your approval of the plan |
+| [Kurama](https://github.com/killabayte/kurama) | Runs the whole chain, with your approval of the plan |
 | [Tengu](https://github.com/killabayte/tengu) | Periodic review of all of the above |
 
 [docs/integration.md](docs/integration.md) lists the commands and files the siblings rely on.
 
 ## Development
 
-- Run `make test` for the offline suite with simulated providers. Run `make test-family` to also hand a brief through real Shogun, Niten and Kagami clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Murakumo's suite and Tengu's example against this checkout. None of them needs model credits.
+- Run `make test` for the offline suite with simulated providers. Run `make test-family` to also hand a brief through real Shogun, Niten and Kagami clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Kurama’s suite against this checkout. None of them needs model credits.
 - Read the [skill instructions](skills/shinobi/SKILL.md), the [brief standard](skills/shinobi/brief.md) or the [Python helper](skills/shinobi/scripts/shinobi.py).
 - To improve the skill from real runs, open Claude Code in this clone and say "run the Shinobi improvement cycle". The models follow [improve/README.md](improve/README.md).
 - To preview the guide, run `python3 -m http.server 8000 --directory site` and open `http://localhost:8000/`. To publish the committed guide, run `make publish-site`. This updates `gh-pages`.

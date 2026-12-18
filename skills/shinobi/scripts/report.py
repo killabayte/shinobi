@@ -91,8 +91,7 @@ def render(state, payload):
             used.add(key)
         cited = {sources[key]["kind"] for key in refs}
         if kind == "fact" and cited == {"user"}:
-            # The user's words alone state a requirement, not a fact. Relabel rather than refuse:
-            # callers such as Murakumo do not yet offer the kind.
+            # Keep the brief faithful when the researcher mislabels a requirement.
             kind = item["kind"] = "requirement"
         if kind == "requirement" and "user" not in cited:
             raise ValueError("A requirement cites the user turn that states it")
