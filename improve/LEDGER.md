@@ -29,3 +29,11 @@ Field check to do: after five real runs, every run has a rating in `feedback.md`
 ## Kurama follow-up · 2026-12-18 (candidate)
 
 S2, S3, S10, S12, S13, Kagami K18 and Tengu T5 on 355d937. Publish the research policy first. After Kurama cac8011 switched, point the skill at the same file. Move CI to Kagami a686267 and Kurama’s branch, leaving the read trial to Tengu. All 23 family tests and Kurama’s 28 tests passed. Move the caller pin after merge. No live calls.
+
+## Release 1.0.0 · 2026-12-19 (merged)
+
+Earlier entry: the Kurama follow-up (S2, S3, S10, S12, S13, Kagami K18, Tengu T5) merged as #1. Merged since: the caller pins (#2) and the Omokage row of the family table (#3).
+Cause: the pre-release review by Fable 5.2 and Astra 6.3. One defect was reproduced: an updated handoff reported Shogun's status from before the brief was swapped, so a reviewed plan could be reported as `reviewed` when Shogun already said `draft`.
+Change: `handoff` asks Shogun for its status after the swap; the brief standard says that `seal` rechecks local citations; the README limits the public-query sentence to Exa; the skill no longer denies `Task`, an alias of `Agent`; the pin table gives way to `ci.yml`; CI and `make test-callers` no longer need Tengu. Words the models read (`SKILL.md`, `brief.md`, `research-policy.md`): 1,676 -> 1,676.
+Proof: `make test-family` (23 tests; `test_full_pipeline` checks the status after an updated handoff), `make test-callers`.
+Field check to do: none.
