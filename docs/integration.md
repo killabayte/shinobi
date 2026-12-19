@@ -33,7 +33,7 @@ Run `python3 skills/shinobi/scripts/shinobi.py COMMAND` from the project. Every 
 | --- | --- |
 | Shogun | Shinobi calls its `init --source FILE` and `source RUN FILE...`, and edits the three seeded headings `## Binding sources`, `## Background` and `## Clarifications (exact, in English)`. Shinobi finds them as Shogun does, by lines that start with `## `. If they change, `handoff` stops and removes the run it just made, and `turn` refuses until the run is repaired or deleted. Shogun's review fingerprint covers `context.md` and `sources/`, which is what sends a corrected run back to draft. |
 | Niten, Kagami | Nothing directly. They read the Shogun run. Kagami's `RESEARCH_GAP` verdict means: run Shinobi again. |
-| Kurama | Calls `init --json`, `read`, `seal` and `handoff`. Compares each excerpt before sealing and reads the whole policy. The public preflights are `tools/exa.py` → `require()` for online runs and `skills/shinobi/scripts/sources.py` → `clean(text, label)` before saving user input. |
+| Kurama | Calls `init --json`, `read`, `seal` and `handoff`, and `feedback` for a rating of the whole run. Compares each excerpt before sealing and reads the whole policy. The public preflights are `tools/exa.py` → `require()` for online runs and `skills/shinobi/scripts/sources.py` → `clean(text, label)` before saving user input. |
 | Tengu | Reviews this repository. `examples/shinobi_reads.py` imports `report.check_local`, `sources.read`, `sources.selection` and `sources.repository`. |
 
 Shinobi sets only its own model and effort, in the skill's frontmatter. Shogun, Niten and Kagami keep their own model settings; Kurama sets them for the whole chain.
