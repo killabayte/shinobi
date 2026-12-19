@@ -8,7 +8,7 @@ Shinobi researches a change in Claude Code before [Shogun](https://github.com/ki
 
 ## Quick start
 
-You need Python 3.9 or later, Git and Claude Code on macOS or Linux, and the [Shogun skill](https://github.com/killabayte/shogun#quick-start) for planning.
+You need Python 3.9 or later, Git and Claude Code on macOS or Linux, and the [Shogun skill](https://github.com/killabayte/shogun#quick-start), 1.0.0 or later, for planning.
 
 ```sh
 git clone https://github.com/killabayte/shinobi.git
@@ -60,7 +60,7 @@ At the end, Shinobi gives you a short card in your language and asks you to rate
 | `sources/shinobi/report.md` | The brief |
 | `sources/shinobi/evidence.json` | Excerpts, hashes, public sources and your original wording |
 
-Shogun fingerprints everything under `sources/`, so an edited copy of the brief also needs another review. Shinobi adds `.shogun/plans/.gitignore` before the run exists, so that no run reaches your project's Git, and removes a run it could not finish. One research run feeds one Shogun run.
+Shogun fingerprints everything under `sources/`, so an edited copy of the brief also needs another review. Shogun writes `.shogun/plans/.gitignore`, so that no run reaches your project's Git. Shinobi writes into a run only when Git ignores every file of it, and removes a run it could not finish. One research run feeds one Shogun run.
 
 ## Settings
 

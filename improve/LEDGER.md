@@ -37,3 +37,12 @@ Cause: the pre-release review by Fable 5.2 and Astra 6.3. One defect was reprodu
 Change: `handoff` asks Shogun for its status after the swap; the brief standard says that `seal` rechecks local citations; the README limits the public-query sentence to Exa; the skill no longer denies `Task`, an alias of `Agent`; the pin table gives way to `ci.yml`; CI and `make test-callers` no longer need Tengu. Words the models read (`SKILL.md`, `brief.md`, `research-policy.md`): 1,676 -> 1,676.
 Proof: `make test-family` (23 tests; `test_full_pipeline` checks the status after an updated handoff), `make test-callers`.
 Field check to do: none.
+
+## Issue #5 follow-up · 2026-12-19 (candidate)
+
+Base 4d2df52, outside a cycle. Issue #5. No real run read.
+Cause: two notes from the Tengu reviews of 2026-12-19. `ignore_runs` wrote the `*` rule to `.shogun/plans/.gitignore` just before Shogun's `init`, and that `init` writes the same rule, also into a rule file that exists, since Shogun 27ab7a9, first released in 1.0.0. And when Kurama drives a run, `init` runs outside the researcher's session, so `run.json` recorded the effort of the session that ran Kurama, or none.
+Change: Shinobi no longer writes the rule and no longer asks Git about it before `init`. The check that refuses a symlink at `.shogun`, `.shogun/plans` or the rule file before `init` stays, as `no_links`. The README and the integration notes say that Shogun writes the rule, that Shinobi needs Shogun 1.0.0 or later, and that Kurama sets `CLAUDE_EFFORT` for `init` (Kurama's own pull request). S4 has the data point on `quoted()`, S11 the note on the effort. Words the models read: unchanged.
+Prediction: with Shogun 1.0.0 or later every first handoff of a run ends as before, with one Git call less. With an older Shogun, which writes no rule into an existing file, the handoff stops with `Git would track files of the Shogun run` and removes the run that `init` returned, unless the project's own rules hide it. Disproved by a handoff that leaves a run which Git would track.
+Proof: `test_failed_handoff_leaves_nothing`, whose simulated Shogun writes no rule, fails on 4d2df52 and passes here; `make test-family` (23 tests; `test_full_pipeline` hands a run to the real Shogun), `make test-callers` (Kurama, 29 tests, one skipped: the memory test needs Omokage, which this target does not link).
+Field check to do: in the first run that the next Kurama release drives, read `effort` in `run.json`. It must be the researcher's `xhigh`.
