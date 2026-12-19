@@ -44,7 +44,7 @@ flowchart TD
 
 1. **Your request.** Shinobi records your first message and every later correction in order, with an exact English translation. A later correction wins. Shinobi sees only this conversation: give it as text anything else that matters.
 2. **Local evidence.** Opus searches the repositories you name and pins each decisive line range with a hash of the whole file. Every repository gets a citation or a reason why it has none.
-3. **Public sources.** Opus searches with Exa, opens the primary sources and records their versions and access dates. A search result alone proves nothing. Only generic, public questions leave your machine.
+3. **Public sources.** Opus searches with Exa, opens the primary sources and records their versions and access dates. A search result alone proves nothing. Only generic, public questions go to Exa.
 4. **The brief.** Every finding names its sources. A fact needs evidence from a file or a source, not only your words. A blocking question, a changed file or an edited report stops the handoff. Your answer retires the old brief.
 5. **Handoff.** Shinobi starts a Shogun run in the first repository with your task, your corrections and the brief, and gives you the command that continues it. Shogun's own review and approval apply. The handoff never starts Niten. A correction you add later goes into the same Shogun run at once, so the plan must be reviewed again, and the next brief replaces the old one there.
 

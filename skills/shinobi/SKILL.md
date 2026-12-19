@@ -3,7 +3,7 @@ name: shinobi
 description: Research an engineering or DevOps change across local Git repositories, the user's conversation and primary public sources before Shogun plans it. Use for /shinobi, "research this before planning", cross-repository impact analysis and evidence for a Shogun plan.
 model: claude-opus-5-5
 effort: xhigh
-disallowed-tools: Agent Task WebSearch
+disallowed-tools: Agent WebSearch
 ---
 
 # Shinobi

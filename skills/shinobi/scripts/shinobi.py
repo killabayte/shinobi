@@ -376,6 +376,7 @@ def update(run, state, helper, root, dest, folder, paths):
                                 if target in paths and (name in owned or name not in current))
         verified(run, state)
         publish(folder, dest, files)
+    reply = shogun(helper, "status", dest)  # after the swap, which sends a reviewed plan back to draft
     return {"shogun_run": str(dest), "reused": False, "updated": True, "shogun_status": reply["status"],
             "next": continuation(dest)}
 

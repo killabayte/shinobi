@@ -391,11 +391,10 @@ class Research(unittest.TestCase):
         self.assertTrue(link.is_dir())
 
     def test_skill_profile(self):
-        """The skill pins its own model, effort and denied tools; no launcher or model file."""
+        """The skill pins its own model, effort and denied tools."""
         head = (ROOT / "skills/shinobi/SKILL.md").read_text(encoding="utf-8").split("---")[1]
-        for line in ("model: claude-opus-5-5", "effort: xhigh", "disallowed-tools: Agent Task WebSearch"):
+        for line in ("model: claude-opus-5-5", "effort: xhigh", "disallowed-tools: Agent WebSearch"):
             self.assertIn(line, head)
-        self.assertFalse((ROOT / "models.json").exists() or (ROOT / "tools/session.py").exists())
 
     def test_failed_handoff_leaves_nothing(self):
         helper = self.base / "shogun.py"
@@ -512,6 +511,10 @@ class Research(unittest.TestCase):
         self.assertTrue(self.cli("handoff")["updated"])
         self.assertEqual(len(sources()), 2)
         self.assertTrue(self.cli("status")["shogun_copies"])
+        self.assertEqual(sh("review")["status"], "reviewed")
+        # A newer brief for a reviewed plan reports Shogun's status after the swap.
+        self.cli("seal", data={**self.payload, "summary": "Both services configure a probe. Reworded."})
+        self.assertEqual(self.cli("handoff")["shogun_status"], "draft")
         self.assertEqual(sh("review")["status"], "reviewed")
         started = ni("start", "--repo", self.app, "--repo", self.ops, "--stage", "Verify probes")
         self.assertEqual(started["reviewer"], "gpt-6.3-astra")

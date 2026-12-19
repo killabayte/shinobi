@@ -1,6 +1,6 @@
 # Brief standard
 
-`seal RUN` takes one JSON object on stdin, checks every citation against its source and writes `report.md` and `evidence.json`. Replace every sample value with what you observed.
+`seal RUN` takes one JSON object on stdin, checks every local citation against its file and writes `report.md` and `evidence.json`. Replace every sample value with what you observed.
 
 ```json
 {
