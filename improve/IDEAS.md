@@ -24,7 +24,7 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 ## S4. Shogun owns the text it receives (open, Shogun; Shinobi side accepted 0)
 
 - **Problem.** Shinobi edits Shogun's seeded headings by text (`shinobi.py:129-146`). A renamed heading left half-made runs behind (Fable R3; Astra Part B item 4), and a failed `init` left private files visible to `git add`.
-- **Change.** Done in Shinobi: `.shogun/plans/.gitignore` is written before `init` with `*` as its last rule, `git check-ignore` confirms every file of the run before each write, and a run the handoff could not finish is removed. Open in Shogun: a `note RUN SECTION` command (Fable) or an intake that takes the task, clarifications and snapshots as data (Astra), so that the headings become Shogun's concern. Coordinate with Shogun I2 and Niten N5 and N6.
+- **Change.** Done in Shinobi: `git check-ignore` confirms every file of the run before each write, and a run the handoff could not finish is removed. Shinobi also wrote `.shogun/plans/.gitignore` before `init`, with `*` as its last rule. Shogun's `init` writes that rule since 1.0.0, so Shinobi stopped (issue #5) and only refuses a symlink on the way before `init`. Data from the Tengu review of 2026-12-19: `quoted()` normalises every line boundary, so a run that Shinobi feeds reads the same in Shogun and Kagami. Open in Shogun: a `note RUN SECTION` command (Fable) or an intake that takes the task, clarifications and snapshots as data (Astra), so that the headings become Shogun's concern. Coordinate with Shogun I2 and Niten N5 and N6.
 - **Check.** `test_failed_handoff_leaves_nothing`.
 
 ## S5. The sealed brief decides what a handoff exports (accepted 0)
@@ -74,7 +74,7 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Problem.** `status` failed with one line as soon as a cited file changed, the normal state after Niten implements the plan, and printed an operating-system error while the lock was held (Fable R2, R13). A run recorded no time, version, effort or rating (both reviews).
 - **Change.** `status` reads without the lock and returns `stale`, the changed sources, and whether the Shogun copies still match. `init` records `created` and `effort` (from `CLAUDE_EFFORT`, which Claude Code exports to Bash). `evidence.json` records `sealed_at` and `skill`, a digest of the instructions and helper code. `feedback RUN` stores the user's 1-to-5 rating and the change that would raise it.
 - **Check.** `test_dirty_worktree_and_drift`, `test_feedback`.
-- **Field check.** Whether `CLAUDE_EFFORT` shows the skill's `xhigh` in a session started at `high` is unverified. Compare it on the first real runs before any cycle relies on it.
+- **Field check.** Whether `CLAUDE_EFFORT` shows the skill's `xhigh` in a session started at `high` is unverified. Compare it on the first real runs before any cycle relies on it. When Kurama drives a run, `init` runs outside the researcher's session, so `run.json` held the effort of the session that ran Kurama, or none. Kurama now sets `CLAUDE_EFFORT` to its researcher's effort for that call (issue #5).
 
 ## S12. A published caller contract (accepted 0; policy in the Kurama follow-up)
 

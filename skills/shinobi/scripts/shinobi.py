@@ -143,24 +143,12 @@ def sealed(state, index):
     return rows
 
 
-def ignore_runs(root):
-    """Shogun runs hold private text. Keep them out of the project's Git before one exists."""
+def no_links(root):
+    """Shogun's `init` makes the run folder and the rule that keeps runs out of Git: no link may be on its way."""
     plans = root / ".shogun/plans"
     for directory in (root / ".shogun", plans, plans / ".gitignore"):
         if directory.is_symlink():
             raise ValueError("Refusing a symlinked Shogun output directory")
-    plans.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    probe = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", ".shogun/plans/probe/task.md"],
-                           capture_output=True, env=env, timeout=40)
-    if probe.returncode == 0:
-        return  # The project's own rules already hide every run; leave its files alone.
-    ignore = plans / ".gitignore"
-    lines = ignore.read_text(encoding="utf-8").splitlines() if ignore.exists() else []
-    rules = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
-    # The last matching rule wins: an earlier `*` does not survive a later `!*.md`.
-    if not rules or rules[-1] != "*":
-        save(ignore, "".join(line + "\n" for line in lines + ["*"]))
 
 
 def exposed(root, dest):
@@ -299,7 +287,7 @@ def transfer(run, state, helper):
         return update(run, state, helper, root, dest, folder, paths)
     if not helper.is_file():
         raise ValueError("Set SHINOBI_SHOGUN to the installed shogun.py or supply --shogun")
-    ignore_runs(root)
+    no_links(root)
     command = [sys.executable, str(helper.resolve()), "init"]
     for path in paths:
         command += ["--source", str(path)]

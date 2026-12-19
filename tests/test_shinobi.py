@@ -404,15 +404,16 @@ class Research(unittest.TestCase):
         (plans / ".gitignore").write_text("*\n!*/\n!*.md\n")  # A later negation beats an earlier `*`.
         self.capture()
         self.cli("seal", data=self.payload)
-        self.assertIn("format changed", self.cli("handoff", "--shogun", helper, fail=True))
+        # This Shogun writes no ignore rule, as one before 1.0.0. Shinobi stops, removes the run and writes no rule.
+        self.assertIn("Git would track", self.cli("handoff", "--shogun", helper, fail=True))
         self.assertEqual([p.name for p in plans.iterdir()], [".gitignore"])
-        self.assertEqual((plans / ".gitignore").read_text().splitlines()[-1], "*")
-        # Rules that already hide every run stay untouched, and a refused run is removed too.
+        self.assertEqual((plans / ".gitignore").read_text(), "*\n!*/\n!*.md\n")
+        # With rules that hide every run, a run in a changed format and a refused run are removed too.
         (plans / ".gitignore").write_text("*\n!.gitignore\n")
+        self.assertIn("format changed", self.cli("handoff", "--shogun", helper, fail=True))
         self.env["FAKE_STATUS"] = "needs_input"
         self.assertIn("usable", self.cli("handoff", "--shogun", helper, fail=True))
         self.assertEqual([p.name for p in plans.iterdir()], [".gitignore"])
-        self.assertEqual((plans / ".gitignore").read_text(), "*\n!.gitignore\n")
 
     def test_internal_evidence_only(self):
         self.run_id = self.cli("init", "--repo", self.app, "--offline", data=QUESTION)["run"]
