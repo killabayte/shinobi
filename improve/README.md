@@ -19,10 +19,10 @@ The folder holds:
 - **Evidence before ideas.** A defect needs a failing test or a reproduction. A wording change needs the same cause in two runs, or in one run and a note from the owner. An `IDEAS.md` entry with a reproduction counts.
 - **Never check out a branch in this clone.** The installed skill is usually a link to `skills/shinobi` here, and Claude Code reloads changed skill files, so a checkout changes Shinobi in every open session. Make every tracked change in a worktree, the ledger and `IDEAS.md` included. In this clone, write only to the ignored folders `improve/private/` and `.shogun/`.
 - **Private stays private.** Runs hold other projects' requests, code excerpts and decisions. Copy nothing from a run or from `improve/private/` into anything that Git or GitHub publishes: a tracked file, a commit message, a branch name, or the title, text and comments of a pull request. Write causes in your own words and give counts. Research cases are invented.
-- **Read the runs you collect, never operate them.** Read `run.json`, `report-*/` and `feedback.md` as files. Shinobi's commands take the run lock, `turn` and `seal` change the run, and Shogun's `status` can finish a pending draft. The cycle's own Shogun run in `.shogun/` is the exception.
+- **Read the runs you collect, never operate them.** Read `run.json`, `report-*/` and `feedback.md` as files. Shinobi's commands on an existing run, except `status`, take the run lock, `turn` and `seal` change the run, and Shogun's `status` can finish a pending draft. The cycle's own Shogun run in `.shogun/` is the exception.
 - **The owner's rules are fixed.** Shinobi is one researcher that delegates to no other agent. It sends only generic public questions to Exa. It never hands off a brief with a blocking question or a changed source, never edits the product and never starts Shogun's review or Niten. The default model and effort stay. The owner changes these outside a cycle.
 - **The siblings keep working.** Kurama calls the helper and reads all of `research-policy.md`. See [the integration contracts](../docs/integration.md). A change to one of them waits for the matching change in the sibling.
-- **The skill does not grow.** The models read `skills/shinobi/SKILL.md` and `brief.md`: 1,653 words at the start of cycle 1. A change that adds words removes as many, unless the owner allows more. Count them with the command in step 1.
+- **The skill does not grow.** The models read `skills/shinobi/SKILL.md`, `brief.md` and `research-policy.md`: 1,676 words at release 1.0.0. A change that adds words removes as many, unless the owner allows more. Count them with the command in step 1.
 - **At most 25 external model calls.** Count every Codex call and every `claude -p` call, including failed attempts and retries. At 25, stop and record the cycle as `inconclusive`.
 - **If a step needs a tool that does not exist, stop and tell the owner.** Building the tool is a cycle of its own.
 
@@ -46,7 +46,7 @@ Run the tests against the Shogun, Niten and Kagami clones next to this one, and 
 
 ```sh
 make test-family
-cat skills/shinobi/SKILL.md skills/shinobi/brief.md | wc -w
+cat skills/shinobi/SKILL.md skills/shinobi/brief.md skills/shinobi/research-policy.md | wc -w
 ```
 
 ### 2. Collect

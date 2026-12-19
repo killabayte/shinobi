@@ -10,11 +10,11 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Change.** Each clarification goes in as a Markdown quote. The exact wording stays in `evidence.json`.
 - **Check.** `test_full_pipeline` hands over a correction with a `## ` line and finds it quoted, with no new section.
 
-## S2. A caller binds each citation to the lines its researcher saw (Kurama candidate)
+## S2. A caller binds each citation to the lines its researcher saw (accepted, Kurama follow-up)
 
 - Kurama now asks for an exact excerpt per local citation and compares it with `read` before `seal`. A stale citation stops the run before planning.
 
-## S3. A fact needs evidence beyond the user's words (accepted 0, Kurama candidate)
+## S3. A fact needs evidence beyond the user's words (accepted 0; Kurama follow-up)
 
 - **Problem.** A `fact` could cite only user turns (`report.py:57-71`). The old `test_no_match_explained` sealed a fact on the request alone. Found by Astra.
 - **Change.** Kurama now offers `requirement` with a T source. Keep relabelling a user-only fact for other researchers too. The brief stays accurate without another call.
@@ -57,13 +57,13 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 
 ## S9. Remove `scan` (accepted 0)
 
-- **Problem.** On 4,004 tracked files `scan` listed the first 20 paths and answered `hits: []` for a value that existed only in a skipped `.tfvars` file, while `git grep` found it (Fable R6). The session's own tools bypass its filter, Murakumo's researcher has no Bash, and Tengu already listed it as duplicate search. Astra preferred to keep it as a bounded, filtered search.
+- **Problem.** On 4,004 tracked files `scan` listed the first 20 paths and answered `hits: []` for a value that existed only in a skipped `.tfvars` file, while `git grep` found it (Fable R6). The session's own tools bypass its filter, Kurama's researcher has no Bash, and Tengu already listed it as duplicate search. Astra preferred to keep it as a bounded, filtered search.
 - **Decision.** Removed: a false "no match" is worse than no tool. The path and credential rules stay where text is stored: `read`, `seal`, `init` and `turn`.
 - **Reopen when** real runs show the model reading private files through its own search tools.
 
 ## S10. No launcher; the skill pins itself; downstream models belong downstream (accepted 0, note closed)
 
-- **Problem.** `tools/session.py --shinobi` returned before it built the pair's settings, so the handoff pinned Shogun's default reviewer while the pair session gave Niten another one (Fable R1). The launcher pasted the whole skill into the system prompt while the installed skill loaded too. `models.json` held settings that Shogun, Niten, Kagami and Murakumo each own.
+- **Problem.** `tools/session.py --shinobi` returned before it built the pair's settings, so the handoff pinned Shogun's default reviewer while the pair session gave Niten another one (Fable R1). The launcher pasted the whole skill into the system prompt while the installed skill loaded too. `models.json` held settings that Shogun, Niten, Kagami and Kurama each own.
 - **Decision.** `tools/session.py` and `models.json` are gone. The skill's frontmatter pins `model`, `effort` and `disallowed-tools` for the `/shinobi` turn; the README gives one `claude` start line for a whole session and one for a session without web tools, and `SHINOBI_OFFLINE=1` makes every new run local-only. Astra preferred a small launcher for the hard offline mode; the start line gives the same guarantee, and Shogun and Niten have no launcher.
 - **Also removed.** The `~/.agents` link cleanup, the `--search` branch of the mock Codex, the `NITEN_SHOGUN` fallback in the helper, the `searches` field, the name Kusanagi and `docs/model-upgrades.md`.
 - Kagami removed the stale shared settings note.
@@ -76,12 +76,12 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Check.** `test_dirty_worktree_and_drift`, `test_feedback`.
 - **Field check.** Whether `CLAUDE_EFFORT` shows the skill's `xhigh` in a session started at `high` is unverified. Compare it on the first real runs before any cycle relies on it.
 
-## S12. A published caller contract (accepted 0, policy candidate)
+## S12. A published caller contract (accepted 0; policy in the Kurama follow-up)
 
 - Heading edits used to break the caller’s prompt. Both readers now use the whole `research-policy.md`. The seal includes it in the skill digest. Keep the two public preflights and the caller suite.
 - Kagami K18 and Tengu T5. Update the caller name and pins. Tengu now runs its own read experiment.
 
-## S13. The installer only links (accepted 0, caller candidate)
+## S13. The installer only links (accepted 0; caller in the Kurama follow-up)
 
 - **Problem.** `install.py` installed a third-party plugin without asking and refused to link the skill while the plugin was disabled (Fable). The siblings' installers only link. Local-only research does not need Exa.
 - **Change.** `install.py` links the skill and reports the plugin's state with the one command that installs it. `exa.require()` stays for Kurama.
