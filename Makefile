@@ -21,7 +21,7 @@ test-family:
 # Test Kurama with this checkout as Shinobi.
 test-callers:
 	@set -eu; family=$$(mktemp -d); trap 'rm -rf "$$family"' EXIT; \
-	for name in shogun niten kagami kurama tengu; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
+	for name in shogun niten kagami kurama; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
 	ln -s "$(CURDIR)" "$$family/shinobi"; \
 	(cd "$$family/kurama" && TEST_FAMILY="$$family" python3 -m unittest discover -s tests)
 

@@ -40,12 +40,4 @@ Shinobi sets only its own model and effort, in the skill's frontmatter. Shogun, 
 
 ## Tested revisions
 
-| Sibling | Commit | Where |
-| --- | --- | --- |
-| Shogun | e6a372e | CI and `make test-family` |
-| Niten | b346afa | CI and `make test-family` |
-| Kagami | a686267 | CI and `make test-family` |
-| Kurama | cac8011 | CI runs its suite with `TEST_FAMILY` set to a folder that holds this checkout as `shinobi` |
-| Tengu | 22a5ae9 | Kurama checks the native skill. Tengu runs its own example. |
-
-Move the Kurama branch pin after merge. To move a pin, run `make test-family` and `make test-callers` against the new sibling commit, then update `.github/workflows/ci.yml` and this table in the same pull request.
+[CI](../.github/workflows/ci.yml) is the pin list. To move a pin, run `make test-family` and `make test-callers` against the new sibling commit, then update the workflow in the same pull request.
