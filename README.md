@@ -43,12 +43,38 @@ flowchart TD
 ```
 
 1. **Your request.** Shinobi records your first message and every later correction in order, with an exact English translation. A later correction wins. Shinobi sees only this conversation: give it as text anything else that matters.
-2. **Local evidence.** Opus searches the repositories you name and pins each decisive line range with a hash of the whole file. Every repository gets a citation or a reason why it has none.
+2. **Local evidence.** Opus first looks for [a way the project already has](#can-the-project-already-do-this) to meet the request. It searches the repositories you name and pins each decisive line range with a hash of the whole file. Every repository gets a citation or a reason why it has none.
 3. **Public sources.** Opus searches with Exa, opens the primary sources and records their versions and access dates. A search result alone proves nothing. Only generic, public questions go to Exa.
 4. **The brief.** Every finding names its sources. A fact needs evidence from a file or a source, not only your words. A blocking question, a changed file or an edited report stops the handoff. Your answer retires the old brief.
 5. **Handoff.** Shinobi starts a Shogun run in the first repository with your task, your corrections and the brief, and gives you the command that continues it. Shogun's own review and approval apply. The handoff never starts Niten. A correction you add later goes into the same Shogun run at once, so the plan must be reviewed again, and the next brief replaces the old one there.
 
 At the end, Shinobi gives you a short card in your language and asks you to rate the brief from 1 to 5. It writes its files in English.
+
+## Can the project already do this?
+
+Before Shogun plans new code, the brief names the commands, settings, project helpers and supported platform features that could meet your request. Each one says what it covers, where it stops and how to check it:
+
+| In the brief | Meaning |
+| --- | --- |
+| **Alternative, full coverage** | It meets every constraint of the request. |
+| **Alternative, partial coverage** | It meets a useful part. The finding names what is missing. |
+| **Alternative, no confirmed match** | It does not meet the request. The finding names what rules it out, such as a feature that needs a newer version than the project pins. |
+
+None of these says that nothing exists: each speaks for what Shinobi inspected. If part of the search was out of reach, such as a service in a repository that this machine does not have, the brief asks about it under "Remaining uncertainty" and names the decision it could change. A question marked as blocking stops the handoff. A repository you name must be here: without it, Shinobi does not start a run or seal its brief. Shinobi does not choose: Shogun decides whether to reuse, extend or build.
+
+For example, ask in a [Kurama](https://github.com/killabayte/kurama) checkout for the tokens and the reported cost per skill for one run. Before, nothing told the researcher to look for an existing command, so a brief could hold only the request:
+
+> **Requirement** [T1] The user wants the tokens and the reported cost per skill for one run. Shogun plans a report.
+
+Now it answers the question first:
+
+> **Alternative, full coverage** [T1, L1, L2] `retro ID --text` prints a table with the tokens and the reported cost of each skill for one run. A number that no client reported shows as `?`. No new code. Check: run it on a finished run and compare the table with the JSON of `retro ID`.
+
+Ask for an export across all runs, and the same command covers a part:
+
+> **Alternative, partial coverage** [T1, L1, L3] `retro ID` prints these numbers as JSON, for one run at a time. Missing: the loop over the runs, the sum and the file. Check: call it for two IDs from `list` and add up one skill by hand.
+
+The "before" line is an illustration. The other two come from briefs that the helper sealed against Kurama at commit `d946a21`.
 
 ## What reaches Shogun
 

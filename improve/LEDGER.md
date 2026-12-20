@@ -46,3 +46,12 @@ Change: Shinobi no longer writes the rule and no longer asks Git about it before
 Prediction: with Shogun 1.0.0 or later every first handoff of a run ends as before, with one Git call less. With an older Shogun, which writes no rule into an existing file, the handoff stops with `Git would track files of the Shogun run` and removes the run that `init` returned, unless the project's own rules hide it. Disproved by a handoff that leaves a run which Git would track.
 Proof: `test_failed_handoff_leaves_nothing`, whose simulated Shogun writes no rule, fails on 4d2df52 and passes here; `make test-family` (23 tests; `test_full_pipeline` hands a run to the real Shogun), `make test-callers` (Kurama, 29 tests, one skipped: the memory test needs Omokage, which this target does not link).
 Field check to do: in the first run that the next Kurama release drives, read `effort` in `run.json`. It must be the researcher's `xhigh`.
+
+## Issue #8 · 2026-12-20 (candidate)
+
+Base 4a479bd, outside a cycle. Issue #8. No real run read.
+Cause: the owner's request. The skill had no step that looks for an existing way to meet a request before new code is planned.
+Change: `research-policy.md` starts with existing options and `SKILL.md` reads it in step 2; `brief.md` and `report.py` add an optional `coverage` to an `alternative`. Words the models read: 1,676 -> 1,676. The room came from wording that another file, the helper's messages or Kurama's prompt repeats, and from the kinds table, now a list.
+Prediction: a brief names an existing command or setting that meets the request, with its limits and a check. Disproved by a brief that misses an option the researcher could have read, or that calls one full when it leaves out a constraint. A planner who knows the option and still builds something new does not disprove it.
+Proof: `test_existing_options` (an existing command, a setting, an incompatible near match, and a partial match with a repository out of reach) and `test_coverage_needs_a_request_and_a_source` fail on 4a479bd and pass here; `make test-family` (25 tests; `test_full_pipeline` hands a finding with `coverage` to the real Shogun), `make test-callers` (Kurama, 32 tests, one skipped). The tests prove the format and the handoff. They do not prove that the researcher finds the option: the research cases of S14 do not exist yet.
+Field check to do: in the next five real runs, count the briefs that name an existing option and, from Niten and Kagami, the options that a brief missed or rated wrongly. Expect none of the latter.

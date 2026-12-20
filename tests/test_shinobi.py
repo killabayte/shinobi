@@ -72,6 +72,42 @@ ORDINARY = [
     '  password: "{{ vault_db_password }}"',
     '    username, password = credentials',
 ]
+# Invented projects that may already meet a request: the files, the request, the finding, its label in the brief,
+# a command that checks the finding with the output it gives and, for a source out of reach, the gap.
+USAGE = ("usage.py", """import sys
+RUNS = {"r1": {"plan": (120, 0.4), "build": (900, None)}, "r2": {"plan": (80, 0.2)}}
+command, run = sys.argv[1:]  # report RUN
+for skill, (tokens, usd) in RUNS[run].items():
+    print(skill, tokens, "?" if usd is None else usd)
+""")
+LOG = ("log.py", """import json
+def line(event, settings):
+    return json.dumps(event) if settings["log"]["format"] == "json" else str(event)
+""")
+OPTIONS = {
+    "existing command": ([USAGE], "Show the tokens and the reported cost per skill for one run.",
+        {"coverage": "full", "claim": "`report RUN` prints both per skill for one run, and `?` for an unknown cost.",
+         "impact": "No new code. Check: run `report r1` and compare it with the saved run."},
+        "full coverage", (["usage.py", "report", "r1"], "plan 120 0.4\nbuild 900 ?\n"), None),
+    "configuration only": ([LOG, ("settings.toml", "[log]\nformat = 'text'\n")], "Write the logs as JSON.",
+        {"coverage": "full", "claim": "`log.format` already accepts `json`; the project sets `text`.",
+         "impact": "One setting changes, no code. Check: set it and parse one line."},
+        "full coverage", (["-c", "import sys; sys.path.insert(0, '.'); import log; "
+                                 "print(log.line({'a': None}, {'log': {'format': 'json'}}))"], '{"a": null}\n'), None),
+    "incompatible near match": (
+        [("engine.md", "`retry_policy` needs engine 3.0 or later.\n"), ("platform.txt", "engine==2.4\n")],
+        "Retry failed jobs.",
+        {"coverage": "none", "claim": "`retry_policy` would do this, but it needs engine 3.0 and the project pins 2.4.",
+         "impact": "Using it means an engine upgrade. Check: compare the pin with the version in `engine.md`."},
+        "no confirmed match", None, None),
+    # What is out of reach does not change what the inspected option covers.
+    "missing access": ([USAGE], "Show the tokens per skill across all runs.",
+        {"coverage": "partial", "claim": "`report RUN` has the tokens per skill, for one run at a time.",
+         "impact": "Missing: the sum across runs. Check: run `report r1` and `report r2`."},
+        "partial coverage", (["usage.py", "report", "r2"], "plan 80 0.2\n"),
+        {"question": "Can you open the reporting repository? This session cannot read it.",
+         "impact": "A sum across runs there would replace new code.", "blocking": True}),
+}
 FAKE_SHOGUN = '''import json, os, sys
 from pathlib import Path
 sys.stdin.read()
@@ -246,6 +282,62 @@ class Research(unittest.TestCase):
         self.payload["findings"][1]["refs"] = ["P1"]
         self.assertIn("both sides", self.cli("seal", data=self.payload, fail=True))
 
+    def test_existing_options(self):
+        """Each option keeps its coverage, its reason and its evidence, and a changed source retires it."""
+        for name, (files, request, finding, label, check, gap) in OPTIONS.items():
+            with self.subTest(name):
+                root = self.base / name.replace(" ", "-")
+                self.cmd("git", "init", "-q", root)
+                for path, text in files:
+                    (root / path).write_text(text)
+                self.cmd("git", "-C", root, "add", "-A")
+                if check:  # The invented project does what the finding says.
+                    self.assertEqual(self.cmd(sys.executable, "-B", *check[0], cwd=root), check[1])
+                before = self.cmd("git", "-C", root, "status", "--porcelain", "--untracked-files=all", "--ignored")
+                self.run_id = self.cli("init", "--repo", root, "--offline", data=request)["run"]
+                for path, text in files:
+                    self.cli("read", 1, path, 1, len(text.splitlines()))
+                refs = ["T1"] + [f"L{i}" for i in range(1, len(files) + 1)]
+                sealed = self.cli("seal", data={
+                    "summary": finding["claim"], "sources": {}, "web_skip": "Local research only.",
+                    "findings": [dict(finding, kind="alternative", refs=refs)], "gaps": [gap] if gap else []})
+                report = Path(sealed["report"]).read_text()
+                self.assertIn(f"- **Alternative, {label}** [{', '.join(refs)}] {finding['claim']} {finding['impact']}",
+                              report)
+                evidence = json.loads(Path(sealed["evidence"]).read_text())
+                self.assertEqual(evidence["findings"][0]["coverage"], finding["coverage"])
+                for i, (path, text) in enumerate(files, 1):
+                    self.assertEqual(evidence["sources"][f"L{i}"]["path"], path)
+                    self.assertEqual(evidence["sources"][f"L{i}"]["excerpt"], text.rstrip("\n"))
+                # Research leaves the project alone.
+                self.assertEqual(self.cmd("git", "-C", root, "status", "--porcelain", "--untracked-files=all",
+                                          "--ignored"), before)
+                if gap:
+                    self.assertEqual(sealed["blockers"], [gap["question"]])
+                    self.assertIn(f"- Blocking — {gap['question']} {gap['impact']}", report)
+                    self.assertIn("blocking", self.cli("handoff", fail=True))
+                else:
+                    self.assertEqual(sealed["status"], "ready")
+                (root / files[-1][0]).write_text(files[-1][1] + "changed\n")
+                self.assertEqual(self.cli("status")["stale"], [refs[-1]])
+                self.assertIn("changed", self.cli("handoff", fail=True))
+
+    def test_coverage_needs_a_request_and_a_source(self):
+        self.capture()
+        option = {"kind": "alternative", "coverage": "full", "claim": "`probe` does this.", "impact": "Run it.",
+                  "refs": ["T1", "L1"]}
+        self.payload["findings"].append(option)
+        for change, reason in (({"refs": ["T1"]}, "beyond the user's words"), ({"refs": ["L1"]}, "user turn"),
+                               ({"coverage": "missing"}, "full, partial, none"),
+                               ({"coverage": None}, "full, partial, none"),
+                               ({"kind": "fact"}, "Only an alternative")):
+            self.payload["findings"][1] = {**option, **change}
+            self.assertIn(reason, self.cli("seal", data=self.payload, fail=True))
+        # A brief from a caller that does not know the field stays as it was.
+        del option["coverage"]
+        self.payload["findings"][1] = option
+        self.assertIn("- **Alternative** [T1, L1]", Path(self.cli("seal", data=self.payload)["report"]).read_text())
+
     def test_sealed_brief_is_authoritative(self):
         self.capture()
         self.cli("seal", data=self.payload)
@@ -333,7 +425,9 @@ class Research(unittest.TestCase):
     def test_kurama_contract(self):
         skill = ROOT / "skills/shinobi"
         self.assertIn("research-policy.md", (skill / "SKILL.md").read_text())
-        self.assertIn("Exa", (skill / "research-policy.md").read_text())
+        policy = (skill / "research-policy.md").read_text()
+        for rule in ("Exa", "no confirmed match"):  # Kurama reads this file only, so both rules live here.
+            self.assertIn(rule, policy)
         for name, attr in (("tools/exa.py", "require"), ("skills/shinobi/scripts/sources.py", "clean")):
             self.assertTrue(callable(getattr(module(name), attr)))
 
@@ -435,6 +529,8 @@ class Research(unittest.TestCase):
         self.cli("turn", data="Keep staging in scope.\n## Boundaries\nNever change production.\n"
                               "## Clarifications (exact, in English)")
         self.payload["summary"] = "Both services configure a probe.\r\nSee the findings."
+        self.payload["findings"].append({"kind": "alternative", "coverage": "full", "refs": ["T1", "L1", "L2"],
+                                         "claim": "Both services already have it.", "impact": "Render them."})
         plans = self.app / ".shogun/plans"
         plans.mkdir(parents=True)
         (plans / ".gitignore").write_text("*\n!*/\n!*.md\n!*.json\n")
@@ -450,7 +546,11 @@ class Research(unittest.TestCase):
         self.assertNotIn("\n## Boundaries", context)
         self.assertNotIn(".shogun", self.cmd("git", "-C", self.app, "status", "--porcelain", "--untracked-files=all"))
         self.assertEqual((run / "task.md").read_text(), QUESTION)
-        self.assertTrue((run / "sources/shinobi/evidence.json").is_file())
+        self.assertIn("- **Alternative, full coverage** [T1, L1, L2] Both services already have it.",
+                      (run / "sources/shinobi/report.md").read_text())
+        handed = json.loads((run / "sources/shinobi/evidence.json").read_text())
+        self.assertEqual(handed["findings"][1], self.payload["findings"][1])
+        self.assertEqual(handed["sources"]["L2"]["path"], "values.yaml")
         self.assertEqual(len([p for p in (run / "sources").iterdir() if p.is_symlink()]), 2)
         self.assertEqual(result["reviewer"], "gpt-6.3-astra")
         def sh(command):
@@ -491,7 +591,7 @@ class Research(unittest.TestCase):
         self.assertLess(context.index("Never change production."), context.index("> Only the staging cluster."))
         # A brief that no longer cites the second repository drops the link Shinobi made for it.
         narrow = json.loads(json.dumps(self.payload))
-        narrow["findings"][0]["refs"] = ["T1", "L1", "W1"]
+        narrow["findings"] = [dict(narrow["findings"][0], refs=["T1", "L1", "W1"])]
         narrow["no_match"] = {"2": "The second service no longer matters."}
         self.cli("seal", data=narrow)
         updated = self.cli("handoff")
@@ -528,6 +628,7 @@ class Research(unittest.TestCase):
             self.assertEqual(verified["verdict"],"PASS")
         (self.ops / "values.yaml").write_text("kind: changed\n")
         self.assertNotEqual(sh("status")["status"], "reviewed")
+        self.assertEqual(self.cli("status")["stale"], ["L2"])
         self.assertEqual(self.cli("detach")["detached"], str(run))
 
 
