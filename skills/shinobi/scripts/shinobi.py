@@ -61,7 +61,8 @@ def skill_digest():
     digest = hashlib.sha256()
     for path in (here.parent / "SKILL.md", here.parent / "brief.md", here.parent / "research-policy.md",
                  here / "shinobi.py",
-                 here / "report.py", here / "sources.py"):
+                 here / "report.py", here / "sources.py",
+                 here / "graph.py", here / "graph_python.py", here / "graph_terraform.py"):
         if path.is_file():
             digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()
@@ -388,6 +389,19 @@ def status(run):
             "feedback": (run / "feedback.md").is_file()}
 
 
+def graph(state, args):
+    """Leads only: nothing is recorded, and the sealed brief never learns of the question."""
+    if os.getenv("SHINOBI_GRAPH", "").lower() in ("off", "0", "no"):
+        return {"status": "off", "note": "SHINOBI_GRAPH switches the graph off for every question. Search with `grep` and `read` instead."}
+    from graph import ask
+    names = [name.strip() for name in (args.node, args.other) if name is not None]
+    if len(names) != 1 + (args.question == "path") or not all(names):
+        raise ValueError("Ask for consumers NODE, dependencies NODE or path FROM TO")
+    if not 1 <= args.depth <= 30 or not 1 <= args.limit <= 500:
+        raise ValueError("Choose a depth from 1 to 30 and a limit from 1 to 500")
+    return ask(state["repos"], args.question, *names, depth=args.depth, limit=args.limit)
+
+
 def turn(state, raw, structured):
     """A new user turn retires the brief. The exported Shogun run gets it at once and must be reviewed again."""
     rows = turns(raw, structured)
@@ -429,6 +443,14 @@ def feedback(run, state, raw):
     return {"feedback": str(path), "rating": rating, "revision": revision}
 
 
+def load_here(run):
+    """The record of a run that this session may continue."""
+    state = load(run / "run.json")
+    if offline_session() and not state["offline"]:
+        raise ValueError("This session is local-only. Continue this online run in a normal session.")
+    return state
+
+
 def operate(args):
     if args.command == "init":
         return start(args)
@@ -437,15 +459,15 @@ def operate(args):
         raise ValueError("Pass a run from this SHINOBI_HOME")
     if args.command == "status":
         return status(run)
+    if args.command == "graph":
+        return graph(load_here(run), args)
     with (run / ".lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Another Shinobi command is using this run. Wait for it to finish.") from None
-        state = load(run / "run.json")
+        state = load_here(run)
         state.pop("searches", None)  # Written by early versions, never read.
-        if offline_session() and not state["offline"]:
-            raise ValueError("This session is local-only. Continue this online run in a normal session.")
         if args.command == "turn":
             result = turn(state, sys.stdin.read(), args.json)
         elif args.command == "read":
@@ -477,6 +499,7 @@ def main():
         ("init", "start a private run with the user request on stdin"),
         ("turn", "add user clarification(s) from stdin, retire the brief and tell Shogun"),
         ("read", "capture a line range and pin the complete file hash"),
+        ("graph", "list what uses a symbol, module or setting, or what it uses; leads only, nothing is recorded"),
         ("seal", "validate evidence JSON from stdin and write a revision"),
         ("handoff", "start or update the Shogun draft from a verified revision"),
         ("status", "show scope, citations, the current revision, drift and the handoff"),
@@ -491,6 +514,11 @@ def main():
     cmds["init"].add_argument("--offline", action="store_true", help="local sources only (also SHINOBI_OFFLINE=1)")
     for key, kind in (("repo", int), ("path", str), ("start", int), ("end", int)):
         cmds["read"].add_argument(key, type=kind)
+    cmds["graph"].add_argument("question", choices=("consumers", "dependencies", "path"))
+    cmds["graph"].add_argument("node", help="REPO:path, REPO:path::name or a name; a Terraform module is its folder")
+    cmds["graph"].add_argument("other", nargs="?", help="where a path ends; it runs from the user to what it uses")
+    cmds["graph"].add_argument("--depth", type=int, default=6)
+    cmds["graph"].add_argument("--limit", type=int, default=40)
     config = Path(os.getenv("CLAUDE_CONFIG_DIR", "~/.claude"))
     default = os.getenv("SHINOBI_SHOGUN", config / "skills/shogun/shogun.py")
     cmds["handoff"].add_argument("--shogun", type=Path, default=Path(default))

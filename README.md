@@ -76,6 +76,31 @@ Ask for an export across all runs, and the same command covers a part:
 
 The "before" line is an illustration. The other two come from briefs that the helper sealed against Kurama at commit `d946a21`.
 
+## What depends on this?
+
+A change to a function, a module or a setting can break code that never names it: a package gives it another name, or a Terraform output carries it into another folder. The researcher can ask the helper who uses a name, what it uses, and how two places are connected:
+
+```sh
+python3 skills/shinobi/scripts/shinobi.py graph RUN consumers boxoffice/money.py::settle
+python3 skills/shinobi/scripts/shinobi.py graph RUN consumers modules/queue::var.retention_seconds
+python3 skills/shinobi/scripts/shinobi.py graph RUN path evening boxoffice/money.py::settle
+```
+
+The last command answers for the [invented box office](improve/cases/rounding/project) that the evening report gets its amount through `refund`, which knows `settle` under another name. Each step names the lines of the call, of the import and of the second name:
+
+> `report.py::evening` calls `refunds.py::refund` · `report.py:8`, `report.py:3`
+> `refunds.py::refund` calls `money.py::settle` · `refunds.py:9`, `refunds.py:1`, `pricing/__init__.py:2`
+
+- **Leads, not evidence.** An answer only says where to look. A claim in the brief still needs lines that `read` pinned.
+- **Direct, inferred, open.** A link is direct when the source leaves one choice. When it rests on an assumption, such as a method called on `self`, the link names the assumption. A use that the source does not settle, such as a method of an object of unknown type, is listed as an open end with the reason, and no path goes through it.
+- **One call at a time.** A path through a Terraform module stays with the module call that it came through, so a setting of staging does not show up in production. A link says what the configuration declares. It does not say what a controller deployed.
+- **Nothing to refresh.** Every question reads the tracked files again as they are, and nothing is stored. A new branch, a renamed file or an edit a second ago is in the answer, and no index can go stale or end up in your change. The price is time, at every question: about 0.1 s for the invented projects, 0.4 s for [terraform-aws-eks](https://github.com/terraform-aws-modules/terraform-aws-eks) (87 tracked `.tf` files), 0.7 s for click (91 tracked `.py` files), 2.4 s for black (478) and 12 s for Django (2,943).
+- **What it reads.** Python and Terraform (`.py` and `.tf`) in the repositories of the run, with the same rules for private files as `read`. Names in plain strings, types of variables, other languages, Terraform override and JSON files and a provider that nothing names stay out. Each answer counts the files that it read and refused, and the kinds of file that it left out, and [the integration notes](docs/integration.md#dependency-graph) list the limits.
+
+**Where text search wins.** Text search found as much in every trial so far. With the graph and without it, the researcher found every consumer and test in the four invented cases of the [replay kit](improve/README.md), the second name of `settle` included, and the fifteen callers of Django's `get_template` with both test files. With the graph the Django sessions made somewhat fewer tool calls, 61, 67 and 72 against 75 and 76, but took no less time and no fewer tokens: 391 to 429 seconds and 141,000 to 153,000 fresh tokens with it, 359 to 424 seconds and 133,000 to 141,000 without. Search is also needed for names inside plain strings, templates and settings lists, and in the files that the graph does not read. The researcher asks the graph about the names that make search hard: a common name, a name imported under another one, or a value that passes through a Terraform module.
+
+`SHINOBI_GRAPH=off` switches it off. Research then works as before, with text search alone.
+
 ## What reaches Shogun
 
 | Shogun run file | Content |
@@ -96,6 +121,7 @@ Shogun fingerprints everything under `sources/`, so an edited copy of the brief 
 | Public search | The official Exa plugin | Required for online research. Say "offline" or "local sources only" to skip it. |
 | Run records | `~/.local/state/shinobi` | Set `SHINOBI_HOME`, or `XDG_STATE_HOME`. Keep it outside your projects. |
 | Shogun helper | `~/.claude/skills/shogun/shogun.py` | Set `SHINOBI_SHOGUN`. |
+| Dependency graph | On, for Python and Terraform | Set `SHINOBI_GRAPH=off` to research with text search alone. |
 | Planning and review models | Shogun's own defaults | Set them for Shogun, for example `SHOGUN_REVIEWER`, before the handoff: Shogun fixes them when the run starts. [Kurama](https://github.com/killabayte/kurama) sets them for the whole chain. |
 
 For a session without web tools, start Claude Code with them removed. `SHINOBI_OFFLINE=1` also makes every new run local-only and stops an online run from continuing there. Bash and any other connected server can still reach the network:
