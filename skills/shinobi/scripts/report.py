@@ -7,6 +7,8 @@ import re
 from sources import clean, public_url, selection, uncommitted
 
 KINDS = ("fact", "requirement", "risk", "alternative", "conflict", "assumption")
+# How far an existing option meets the request. A brief never says that nothing exists.
+COVERAGE = {"full": "full coverage", "partial": "partial coverage", "none": "no confirmed match"}
 
 
 def check_local(repos, sources):
@@ -97,8 +99,15 @@ def render(state, payload):
             raise ValueError("A requirement cites the user turn that states it")
         if kind == "conflict" and len(set(refs)) < 2:
             raise ValueError("Name both sides of a conflict")
+        label = kind.title()
+        if "coverage" in item:
+            if kind != "alternative" or item["coverage"] not in COVERAGE:
+                raise ValueError("Only an alternative takes coverage, one of: " + ", ".join(COVERAGE))
+            if "user" not in cited or cited == {"user"}:
+                raise ValueError("Coverage cites the user turn it answers and a source beyond the user's words")
+            label += ", " + COVERAGE[item["coverage"]]
         claim, impact = clean(item["claim"]), clean(item["impact"])
-        lines += [f"- **{kind.title()}** [{', '.join(refs)}] {claim} {impact}"]
+        lines += [f"- **{label}** [{', '.join(refs)}] {claim} {impact}"]
     if set(other) - used:
         raise ValueError("Cite each external source or remove unused entries")
     lines += ["", "## Coverage", ""]
