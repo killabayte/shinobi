@@ -26,6 +26,14 @@ SENSITIVE = re.compile(
     r"(?![A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+[ \t\r]*$)[\w/+=-][\w/+=.-]{9,}[ \t\r]*$)")
 
 
+class Refused(ValueError):
+    """A file that Shinobi does not read. `why` names the rule without naming the file."""
+
+    def __init__(self, why, message):
+        super().__init__(message)
+        self.why = why
+
+
 def clean(value, label="text"):
     if not isinstance(value, str) or not value.strip() or "\x00" in value:
         raise ValueError(f"Expected nonempty {label}")
@@ -63,24 +71,34 @@ def tracked(root):
     return {os.fsdecode(name) for name in git(root, "ls-files", "-z", "--cached").split(b"\0") if name}
 
 
-def read(root, names, name):
+def private(name):
+    return bool(PRIVATE.search(name) or SENSITIVE.search(name))
+
+
+def screened(root, names, name):
+    """The exact text of an eligible file and the hash of its bytes."""
     path = Path(root) / name
     if Path(name).is_absolute() or ".." in Path(name).parts or name not in names:
         raise ValueError(f"{name} is not a tracked file of this repository")
-    if PRIVATE.search(name) or SENSITIVE.search(name):
-        raise ValueError(f"{name} matches a private path rule. Cite it as internal evidence (I1) "
-                         "by path and line, without the value, or ask the user.")
+    if private(name):
+        raise Refused("private path", f"{name} matches a private path rule. Cite it as internal evidence (I1) "
+                                      "by path and line, without the value, or ask the user.")
     if path.resolve() != path or not path.is_file():
-        raise ValueError(f"{name} is a symlink or not an ordinary file")
+        raise Refused("not an ordinary file", f"{name} is a symlink or not an ordinary file")
     raw = path.read_bytes() if path.stat().st_size <= LIMIT else b"\x00"
     if b"\x00" in raw:
-        raise ValueError(f"{name} is binary or larger than 2 MiB")
+        raise Refused("binary or larger than 2 MiB", f"{name} is binary or larger than 2 MiB")
     text = raw.decode("utf-8")
     # A handoff gives Shogun the whole file, not just the cited lines.
     if SENSITIVE.search(text):
-        raise ValueError(f"{name} holds a possible credential. Cite it as internal evidence (I1) "
-                         "by path and line, without the value.")
-    return text.splitlines(), hashlib.sha256(raw).hexdigest()
+        raise Refused("possible credential", f"{name} holds a possible credential. Cite it as internal evidence (I1) "
+                                             "by path and line, without the value.")
+    return text, hashlib.sha256(raw).hexdigest()
+
+
+def read(root, names, name):
+    text, digest = screened(root, names, name)
+    return text.splitlines(), digest
 
 
 def uncommitted(root, names):
