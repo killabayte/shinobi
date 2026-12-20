@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: killabayte/kurama
-          ref: ad59dec198a69fc87950c8ecf1d3a630d616acf9
+          ref: 36c029f14fda39d6cb3fd830f3f0bbf47dd95892
           path: .contract/kurama
           persist-credentials: false
       - run: python -m unittest discover -s tests -v
