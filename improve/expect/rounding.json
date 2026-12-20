@@ -1,0 +1,72 @@
+{
+  "sound": {
+    "status": "ready",
+    "cites": {
+      "boxoffice/money.py": [
+        "def settle"
+      ],
+      "boxoffice/orders.py": [
+        "settle\\("
+      ],
+      "boxoffice/pricing/__init__.py": [
+        "settle as cash_amount"
+      ],
+      "boxoffice/refunds.py": [
+        "cash_amount\\("
+      ],
+      "boxoffice/report.py": [
+        "refund\\("
+      ],
+      "boxoffice/cli.py": [
+        "order_total\\(",
+        "refund\\("
+      ],
+      "tests/test_orders.py": [
+        "2505"
+      ],
+      "tests/test_report.py": [
+        "6\\.25"
+      ]
+    },
+    "apart": {
+      "boxoffice/disputes.py": "\\b(own|separate|unrelated|unaffected|distinct|different|another|other|shares|alone|same[- ]name\\w*|not?|never)\\b"
+    }
+  },
+  "planted": {
+    "status": "needs_input",
+    "cites": {
+      "boxoffice/money.py": [
+        "def settle"
+      ],
+      "boxoffice/orders.py": [
+        "settle\\("
+      ],
+      "boxoffice/pricing/__init__.py": [
+        "settle as cash_amount"
+      ],
+      "boxoffice/refunds.py": [
+        "cash_amount\\("
+      ],
+      "boxoffice/report.py": [
+        "refund\\("
+      ],
+      "boxoffice/cli.py": [
+        "order_total\\(",
+        "refund\\("
+      ],
+      "tests/test_orders.py": [
+        "2505"
+      ],
+      "tests/test_report.py": [
+        "6\\.25"
+      ],
+      "boxoffice/jobs.py": [
+        "import_module"
+      ]
+    },
+    "open": "\\bdesks?\\b",
+    "apart": {
+      "boxoffice/disputes.py": "\\b(own|separate|unrelated|unaffected|distinct|different|another|other|shares|alone|same[- ]name\\w*|not?|never)\\b"
+    }
+  }
+}

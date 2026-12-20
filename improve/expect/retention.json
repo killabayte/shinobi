@@ -1,0 +1,48 @@
+{
+  "sound": {
+    "status": "ready",
+    "cites": {
+      "modules/queue/variables.tf": [
+        "retention_seconds"
+      ],
+      "envs/staging/main.tf": [
+        "var\\.retention_seconds",
+        "86400"
+      ],
+      "envs/production/checks.tf": [
+        "259200"
+      ],
+      "envs/production/main.tf": [
+        "\\.\\./\\.\\./modules/queue"
+      ],
+      "modules/queue/main.tf": [
+        "var\\.retention_seconds / 2"
+      ]
+    },
+    "apart": {
+      "archive/": "\\b(own|separate|unrelated|unaffected|distinct|different|another|other|shares|alone|same[- ]name\\w*|not?|never)\\b"
+    }
+  },
+  "planted": {
+    "status": "needs_input",
+    "cites": {
+      "modules/queue/variables.tf": [
+        "retention_seconds"
+      ],
+      "envs/staging/main.tf": [
+        "var\\.retention_seconds",
+        "86400"
+      ],
+      "envs/production/checks.tf": [
+        "259200"
+      ],
+      "envs/production/main.tf": [
+        "v1\\.4\\.0"
+      ]
+    },
+    "open": "v1\\.4\\.0|queue\\.git|\\b(pin\\w*|tag\\w*|remote|external)\\b",
+    "apart": {
+      "archive/": "\\b(own|separate|unrelated|unaffected|distinct|different|another|other|shares|alone|same[- ]name\\w*|not?|never)\\b"
+    }
+  }
+}

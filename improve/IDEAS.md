@@ -88,9 +88,12 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Check.** `test_install`.
 - Kurama corrected its setup and skips Exa for local research.
 
-## S14. Research cases and their runner (open)
+## S14. Research cases and their runner (accepted, replay kit)
 
-The proof for a change to how Shinobi researches (`improve/README.md`, step 6). Invented repositories with frozen public pages, run offline, in a `sound` and a `planted` variant, scored by a script against `expect/`. Building them is the first cycle that changes `SKILL.md` steps 1 to 3 or `brief.md`.
+The proof for a change to how Shinobi researches (`improve/README.md`, step 6). Invented projects, run offline, in a `sound` and a `planted` variant, scored by a script against `expect/`.
+
+- **Done.** `replay.py` with a Python case and a Terraform case, built for issue #9.
+- **Open.** No case holds frozen public pages, a conflict between two sources or more than one repository.
 
 - Issue #8 changed `SKILL.md` step 2, the policy and `brief.md` outside a cycle, on the owner's request. A case for it can compare `coverage` in `evidence.json` with the expected value.
 
@@ -112,3 +115,11 @@ Step 1 relies on the model to capture every relevant user turn. A check that com
 - **Change.** The rule is in `research-policy.md`, the one file that Kurama reads too. An `alternative` may hold `coverage`: `full`, `partial` or `none`. The helper refuses the field without the request it answers and a source beyond the user's words, and prints `none` as "no confirmed match". Astra preferred prose only, because the helper cannot judge whether the value is right. The field stays for three things: the helper checks the value and its references, the brief always uses the same words, and a script can compare the value without reading the claim.
 - **Check.** `test_existing_options`, `test_coverage_needs_a_request_and_a_source`, `test_full_pipeline`.
 - **Open.** The helper cannot see that a search was restricted; only the policy asks for that gap. Kurama takes the field since 36c029f (its R28).
+
+## S19. Follow a changed symbol or setting to its consumers through a local graph (open, issue #9)
+
+- **Problem.** Issue #9. The researcher finds consumers by text search. That needs a guess for every new name on the way, and a common name brings hits that have nothing to do with the change.
+- **Evidence.** The replay kit, with the skill at fb2a695 and no graph: eight of eight runs found every consumer, the second name and both planted gaps. So ordinary search is enough on small projects (10 to 17 files). A graph has to show its worth on a real project, in missed consumers or in cost, and it must not make these cases worse.
+- **Design.** Agreed with Astra before any code. The helper reads the tracked Python and Terraform files anew for each query and keeps nothing, so no index can be stale or corrupt, and no file can reach a worktree. Every link names its source lines and is direct or inferred. A link that the source does not settle is an open end, never a path. A path through a Terraform module stays with the call that it came through: a setting of staging never reaches production. The graph gives no evidence ID, so a claim still needs `read`.
+- **Why not an existing indexer.** Shinobi needs Python and Git and nothing else. The local indexers that cover both languages bring packages or a binary, a database of their own and, in one case, a daemon, and Shinobi would still have to apply its private-path rules and report what they left out. Look again when a third language is needed.
+- **Check.** Offline fixtures for each rule above; the kit with the graph off and on; one public project of real size with the graph off and on.
