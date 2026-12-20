@@ -11,7 +11,7 @@ The folder holds:
 - `LEDGER.md`: one entry per cycle, appended and never edited.
 - `research/`: expert reviews behind a cycle. Cycle 0 holds the reviews that produced S1 to S17.
 - `private/`: ignored by Git. Notes about real runs stay here.
-- Later, `cases/`, `expect/` and `replay.py`: invented research cases, their expected results and their runner. The first cycle that changes how Shinobi researches builds them.
+- `cases/`, `expect/` and `replay.py`: invented research cases, what each of them expects, and their runner.
 
 ## Rules for every cycle
 
@@ -109,13 +109,22 @@ Implement the plan there with Niten: start it on the cycle's Shogun run with `--
 | --- | --- |
 | Helper code, the seal or the handoff | A test that fails on `main` and passes on the candidate, with real disposable Git repositories and simulated providers, and `make test-family`. |
 | A sibling contract | Also run `make test-callers` in the candidate’s worktree to test Kurama against it. |
-| How Shinobi researches (`SKILL.md`, `brief.md`) | Every research case through both versions, as below. Until `replay.py` exists, building it is the cycle. |
+| How Shinobi researches (`SKILL.md`, `brief.md`) | Every research case through both versions, as below. |
 | Time or cost | Both versions on the same cases with the same model and effort: the predicted saving and the same results. |
 | `cases/`, `expect/`, `replay.py` | The owner reads the change, and the candidate's runner, run twice on `main`'s skill under two labels, gives the same result on every case both times. Never in the same pull request as a change to the skill. |
 
-**Research cases.** A case is an invented small set of repositories with frozen copies of the public pages it needs, run offline so that the web cannot change between runs. Each case has two variants with the same request: `sound`, where the sources settle the question, and `planted`, with one conflict or one missing fact. `expect/<case>.json` holds what a correct brief must contain: the files it must cite, the finding kind for the planted point, whether a blocking question is required, and whether the handoff must stop. It lives outside the case folder, so that a copy of a case never carries its answer. A script compares the sealed `evidence.json` with it; nobody judges.
+**Research cases.** A case is an invented small project with a request, run offline so that the web cannot change between runs. Each case has two variants with the same request: `sound`, where the sources settle the question, and `planted`, with one missing fact that decides it. Claude reads the `SKILL.md` under test and researches the request in a temporary folder, not in a sandbox. Each job is one live call, so a full run costs 4.
 
-Both versions go through one runner and one set of cases. The runner takes each skill as an absolute path and writes to `improve/private/replay/<label>/` in this clone:
+`expect/<case>.json` holds what a correct brief must contain: the files that it must cite and the words in their excerpts, whether a blocking question must stop the handoff and what it is about, and which files it must tell apart from the subject. It lives outside the case folder, and the session sees neither it nor the `notes.md` of the case. A script compares the sealed `evidence.json` with it; nobody judges. The patterns see words and not their meaning, so read the brief of each job before you rely on a pass.
+
+| Case | What a correct brief finds |
+| --- | --- |
+| `rounding`: a Python function that two others use, one of them under a second name from a package's `__init__.py`. An unrelated function has the same name. | Both users, and the two tests that fail after the change. `planted` adds a job that calls whatever a file outside the repository names: whether it uses the function stays open. |
+| `retention`: the default of a Terraform module. One environment relies on it, and one sets its own value. An archive has a module with the same folder name. | Which environment changes, and the check that looks at the result. In `planted`, production takes the module from another repository at a tag: what it runs stays open. |
+
+The runner also prints what each session took: time, tool calls, the project files that a call named by their path, fresh tokens, and the helper commands written in Bash calls that worked. These are measurements, not expectations. A file that only a search read is not counted.
+
+Both versions go through one runner and one set of cases. The runner takes each skill as an absolute path and writes to `improve/private/replay/<label>/` beside it, or to the folder that `--results` names. `--env NAME=VALUE` sets a switch for the sessions:
 
 ```sh
 cand="$(cd ../shinobi-cycle-N && pwd)"
@@ -124,7 +133,7 @@ python3 "$runner" --skill "$PWD/skills/shinobi" --label "base-$(git rev-parse --
 python3 "$runner" --skill "$cand/skills/shinobi" --label cand-N
 ```
 
-When the cycle changes the runner or the cases, set `runner="$cand/improve/replay.py"`. Reuse a baseline label while `main`, the runner and the cases are unchanged. A variant that contradicts its expectation runs once more and counts only if it repeats.
+When the cycle changes the runner or the cases, set `runner="$cand/improve/replay.py"` and add `--results "$PWD/improve/private/replay"`. Reuse a baseline label while `main`, the runner and the cases are unchanged. A variant that contradicts its expectation runs once more and counts only if it repeats.
 
 Promote the candidate only when all of these are true:
 
@@ -169,4 +178,4 @@ Open a pull request from the worktree with the change, its test, the ledger entr
 
 Run a cycle after five new completed runs, or at once when a plan failed because of a fact the research missed, a field check failed, a rating of 2 or lower or the same complaint came twice, a sibling release breaks `make test-family`, or the owner asks. Otherwise wait at least two weeks, so that field checks have runs to count.
 
-Collecting costs no model calls. A helper fix takes about 4 to 6 Codex calls: the plan review, a consult, and Niten's stage and final reviews. A change to how Shinobi researches adds one `claude -p` research run per case variant for each version. Expect 10 to 25 calls and one to three hours, mostly waiting. The owner spends about 15 minutes: the "go" and the merge.
+Collecting costs no model calls. A helper fix takes about 4 to 6 Codex calls: the plan review, a consult, and Niten's stage and final reviews. A change to how Shinobi researches adds four `claude -p` research runs for each version, one per case variant. Expect 10 to 25 calls and one to three hours, mostly waiting. The owner spends about 15 minutes: the "go" and the merge.

@@ -55,3 +55,15 @@ Change: `research-policy.md` starts with existing options and `SKILL.md` reads i
 Prediction: a brief names an existing command or setting that meets the request, with its limits and a check. Disproved by a brief that misses an option the researcher could have read, or that calls one full when it leaves out a constraint. A planner who knows the option and still builds something new does not disprove it.
 Proof: `test_existing_options` (an existing command, a setting, an incompatible near match, and a partial match with a repository out of reach) and `test_coverage_needs_a_request_and_a_source` fail on 4a479bd and pass here; `make test-family` (25 tests; `test_full_pipeline` hands a finding with `coverage` to the real Shogun), `make test-callers` (Kurama, 32 tests, one skipped). The tests prove the format and the handoff. They do not prove that the researcher finds the option: the research cases of S14 do not exist yet.
 Field check to do: in the next five real runs, count the briefs that name an existing option and, from Niten and Kagami, the options that a brief missed or rated wrongly. Expect none of the latter.
+
+## Replay kit · 2026-12-20 (candidate)
+
+Base fb2a695, outside a cycle. Issue #9, the first of two pull requests, and S14. The skill does not change here.
+Cause: nothing could show what a version of the skill finds. `README.md` asks for research cases before a change to how Shinobi researches.
+Change: `replay.py`, `cases/` and `expect/`. Two invented projects, one in Python and one in Terraform, give four jobs. Claude follows the `SKILL.md` under test for the request, offline and with research only. A script compares the sealed brief with the files that it must cite, the question that must block, and the same-named files that it must tell apart. Words the models read: unchanged, 1,676.
+Baseline (the skill at fb2a695): all four jobs met their expectation in both full runs. Over the eight sessions: 76 to 103 seconds, 21 to 37 tool calls, 40,000 to 64,000 fresh tokens.
+Calibration: one earlier run of the four jobs, all met. Astra's reviews then found a planted case that any blocking question could satisfy, a request that did not need the missing source, consumers that no expectation asked for, and figures that counted commands that never ran. Each of them is now an offline example.
+Known limits: the patterns see words and not their meaning. Ordinary search already solves these cases, so they can show a loss and not a gain. No case holds public pages, a conflict between two sources or more than one repository. The sessions do not run in a sandbox.
+Proof: `make test-family` (30 tests; 4 of the 5 new ones use a stand-in for Claude and the real helper, and one runs the tests of the Python case) and `make test-callers`. gpt-6.3-astra at `xhigh` reviewed the kit in three read-only rounds and approved it in the last one.
+Calls: 0 + 12. The reviews are not counted.
+Field check to do: none.
