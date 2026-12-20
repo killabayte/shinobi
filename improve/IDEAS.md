@@ -92,6 +92,8 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 
 The proof for a change to how Shinobi researches (`improve/README.md`, step 6). Invented repositories with frozen public pages, run offline, in a `sound` and a `planted` variant, scored by a script against `expect/`. Building them is the first cycle that changes `SKILL.md` steps 1 to 3 or `brief.md`.
 
+- Issue #8 changed `SKILL.md` step 2, the policy and `brief.md` outside a cycle, on the owner's request. A case for it can compare `coverage` in `evidence.json` with the expected value.
+
 ## S15. Check the recorded messages against the conversation (open)
 
 Step 1 relies on the model to capture every relevant user turn. A check that compares the recorded turns with the session transcript would show a missed correction. It needs a source of the transcript that the helper may read; find one before building anything.
@@ -103,3 +105,10 @@ Step 1 relies on the model to capture every relevant user turn. A check that com
 ## S16. Read each file once per validation (watch)
 
 `check_local` reads a file once per citation; Tengu's experiment counted 12 reads for 12 citations of one file. Cache per validation pass when real runs show the cost.
+
+## S18. Say how far an existing option meets the request (accepted, issue #8)
+
+- **Problem.** Nothing told the researcher to look for an existing command, setting, helper or platform feature before new code, and an `alternative` did not say whether it meets the request.
+- **Change.** The rule is in `research-policy.md`, the one file that Kurama reads too. An `alternative` may hold `coverage`: `full`, `partial` or `none`. The helper refuses the field without the request it answers and a source beyond the user's words, and prints `none` as "no confirmed match". Astra preferred prose only, because the helper cannot judge whether the value is right. The field stays for three things: the helper checks the value and its references, the brief always uses the same words, and a script can compare the value without reading the claim.
+- **Check.** `test_existing_options`, `test_coverage_needs_a_request_and_a_source`, `test_full_pipeline`.
+- **Open.** The helper cannot see that a search was restricted; only the policy asks for that gap. Kurama's schema has no `coverage` field: add it there as an optional field.
