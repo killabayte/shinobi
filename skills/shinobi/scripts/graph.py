@@ -182,7 +182,8 @@ def walk(links, starts, backwards, depth, goals=()):
     """Every arrival at a node, the most certain first and then the nearest, and why the walk stopped.
 
     An arrival that only names its node leaves the node open for a later one that goes on. One that is less certain but
-    nearer is kept too, because it may get further within the depth."""
+    nearer is kept too, because it may get further within the depth. A start is a node, or a node and the module calls
+    that it is inside of."""
     edges = defaultdict(dict)
     for link in links:
         here, there = (link.target, link.source) if backwards else (link.source, link.target)
@@ -193,7 +194,7 @@ def walk(links, starts, backwards, depth, goals=()):
         heapq.heappush(queue, (arrival[0], arrival[1], len(found), len(queue), Arrival(*arrival)))
 
     for start in starts:
-        push(0, 0, start, (), None, None)
+        push(0, 0, *(start if isinstance(start, tuple) else (start, ())), None, None)
     while queue and len(found) < STATES:
         here = heapq.heappop(queue)[-1]
         last = bool(here.links) and here.links[0].last

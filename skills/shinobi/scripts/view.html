@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Shinobi · code paths</title>
+  <link rel="stylesheet" href="view.css">
+  <script src="view.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Code paths</h1>
+    <p id="revision">Reading the repositories…</p>
+    <p id="checked" aria-live="polite"></p>
+    <div id="stale" role="alert" hidden>
+      <p>The files changed after the view read them. What you see may be out of date.</p>
+      <button type="button" id="refresh">Refresh</button>
+    </div>
+    <details id="gaps">
+      <summary>What this view does not cover</summary>
+      <ul id="gap-list"></ul>
+    </details>
+  </header>
+  <main id="main">
+    <nav aria-labelledby="list-title">
+      <label for="find">Find a definition</label>
+      <input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="a name or a path">
+      <h2 id="list-title">Entry points</h2>
+      <ul id="list"></ul>
+    </nav>
+    <section aria-labelledby="path-title">
+      <div class="bar">
+        <h2 id="path-title">Path</h2>
+        <button type="button" id="back" disabled>Back</button>
+        <button type="button" id="as-text" aria-pressed="false" disabled>Show as text</button>
+      </div>
+      <ol id="trail"></ol>
+      <pre id="outline" hidden></pre>
+      <article id="step"><p>Choose an entry point or search for a definition. Then follow one link at a time.</p></article>
+    </section>
+    <aside id="source" aria-labelledby="source-title" hidden>
+      <h2 id="source-title">Source</h2>
+      <ol id="lines"></ol>
+    </aside>
+  </main>
+  <footer><p id="legend"></p></footer>
+</body>
+</html>
