@@ -52,7 +52,8 @@ def public_url(value):
 
 def git(root, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    proc = subprocess.run(["git", "-C", str(root), "--no-optional-locks", *args],
+    # A repository's own config can name an fsmonitor hook, which `ls-files` and `status` would run.
+    proc = subprocess.run(["git", "-C", str(root), "--no-optional-locks", "-c", "core.fsmonitor=", *args],
                           capture_output=True, env=env, timeout=40)
     if proc.returncode:
         raise ValueError(f"Cannot read Git repository at {root} with {args[0]}")

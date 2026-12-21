@@ -37,9 +37,11 @@ What the graph does not know, so that a search has to cover it:
 - **Terraform.** Native `.tf` files only: `.tf.json`, override files, `.tftest.hcl` and `.tofu` are counted under `unsupported`. A provider that a module gets without naming it is an open end at the provider's declaration, so a question about the resource that uses it may not show it. A module from a registry or a Git address is outside.
 - **Time.** Every question reads all tracked Python and Terraform files again and pays the whole time, the first one and each repeat alike. On a laptop: 0.4 s for terraform-aws-eks (87 tracked `.tf` files), 0.7 s for click (91 tracked `.py` files), 2.4 s for black (478) and 12 s for Django (2,943). A cold file cache was not measured.
 
+`skills/shinobi/scripts/explore.py` and its page (`view.html`, `view.js`, `view.css`) are for people: see [explore.md](explore.md). No command of the helper, no instruction for the model and no sibling uses them. They import `graph` and `sources`.
+
 ## Files
 
-- Nothing from `graph`: it writes no file and keeps nothing between questions.
+- Nothing from `graph`: it writes no file and keeps nothing between questions. `explore.py` writes no file either; `serve` keeps one reading in memory until Refresh or Ctrl-C.
 - Read `skills/shinobi/research-policy.md` whole: how to look for an existing way to meet the request, and the public research rules.
 
 - `RUN/report-*/report.md` and `evidence.json` (`"schema": "shinobi/v1"`; fields are only added): the sealed brief. `evidence.json` also records the `run` ID, `sealed_at`, `skill` (a SHA-256 of the instructions and helper code that sealed it), each repository's `head` at the seal, `committed` for each local source and an optional `quote` for each public one. A finding of kind `alternative` may hold `coverage` (`full`, `partial` or `none`): how far an existing option meets the request. `seal` then wants a T source and one other source in `refs`, and `report.md` shows it as `**Alternative, full coverage**`, `partial coverage` or `no confirmed match`. A finding without the field reads as before.

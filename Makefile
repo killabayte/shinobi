@@ -1,6 +1,6 @@
 FAMILY ?= ..
 
-.PHONY: install uninstall test test-family test-callers publish-site
+.PHONY: install uninstall test test-family test-callers explore-example publish-site
 install:
 	@python3 install.py
 
@@ -24,6 +24,14 @@ test-callers:
 	for name in shogun niten kagami kurama; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
 	ln -s "$(CURDIR)" "$$family/shinobi"; \
 	(cd "$$family/kurama" && TEST_FAMILY="$$family" python3 -m unittest discover -s tests)
+
+# The code path view of the invented run log, in a new temporary Git repository. ARGS="outline retro_command" prints text.
+explore-example:
+	@set -eu; repo=$$(mktemp -d)/retro; cp -R tests/fixtures/retro "$$repo"; \
+	git -C "$$repo" init -q; git -C "$$repo" add -A; \
+	git -C "$$repo" -c user.name=example -c user.email=example@example.invalid commit -qm example; \
+	echo "The example repository is $$repo." >&2; \
+	python3 skills/shinobi/scripts/explore.py --repo "$$repo" $${ARGS:-serve}
 
 # Publish just the committed static files; concurrent updates fail a normal fast-forward push.
 publish-site:
