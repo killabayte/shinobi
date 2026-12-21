@@ -430,6 +430,13 @@ class Research(unittest.TestCase):
             self.assertIn(rule, policy)
         for name, attr in (("tools/exa.py", "require"), ("skills/shinobi/scripts/sources.py", "clean")):
             self.assertTrue(callable(getattr(module(name), attr)))
+        # Kurama knows these two refusals of `read` by the whole message and then researches again by itself.
+        (self.app / "settings.yaml").write_text("replicas: 2\npassword: fictional-test-fixture\n")
+        self.cmd("git", "-C", self.app, "add", "settings.yaml")
+        advice = "Cite it as internal evidence (I1) by path and line, without the value"
+        for name, said in (("settings.yaml", f"holds a possible credential. {advice}."),
+                           (".env", f"matches a private path rule. {advice}, or ask the user.")):
+            self.assertEqual(self.cli("read", 1, name, 1, 1, fail=True), f"shinobi: {name} {said}\n")
 
     def test_invalid_evidence(self):
         self.capture()
