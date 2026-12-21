@@ -20,28 +20,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: killabayte/shogun
-          ref: 27ab7a9bf815625f9b5af2514d4f9e534ae1c1c5
+          ref: 9cda032cdc6b2b94dc02568aeeb50417422b2770
           path: .contract/shogun
           persist-credentials: false
       - name: Check out the Niten execution contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/niten
-          ref: e03879c6cc2fcfa7c30535a46ba52fc25acd5a45
+          ref: a037aef89f4f79a04eb98a84f44da4353f54513e
           path: .contract/niten
           persist-credentials: false
       - name: Check out the Kagami acceptance contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/kagami
-          ref: b13b404f340fec3b7bc703ad3914a610d1680cc0
+          ref: 7562bdbbcc6c895023ad0056e6cf8ef6330ea788
           path: .contract/kagami
           persist-credentials: false
       - name: Check out the Kurama caller contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/kurama
-          ref: 36c029f14fda39d6cb3fd830f3f0bbf47dd95892
+          ref: 04b169391555acb38e17f16a6ed4ec67c983c856
           path: .contract/kurama
           persist-credentials: false
       - run: python -m unittest discover -s tests -v
