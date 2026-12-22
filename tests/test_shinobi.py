@@ -494,7 +494,7 @@ class Research(unittest.TestCase):
     def test_skill_profile(self):
         """The skill pins its own model, effort and denied tools."""
         head = (ROOT / "skills/shinobi/SKILL.md").read_text(encoding="utf-8").split("---")[1]
-        for line in ("model: claude-opus-5-5", "effort: xhigh", "disallowed-tools: Agent WebSearch"):
+        for line in ("model: claude-opus-5-6", "effort: high", "disallowed-tools: Agent WebSearch"):
             self.assertIn(line, head)
 
     def test_failed_handoff_leaves_nothing(self):

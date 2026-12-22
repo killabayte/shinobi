@@ -25,7 +25,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-RESEARCHER = {"model": "claude-opus-5-5", "effort": "xhigh"}
+RESEARCHER = {"model": "claude-opus-5-6", "effort": "high"}
 VARIANTS = ("sound", "planted")
 NO_CACHE = shutil.ignore_patterns("__pycache__")
 COMMANDS = ("python3", "git", "cat", "sed", "head", "tail", "ls", "find", "grep", "rg", "wc", "cd", "echo")
