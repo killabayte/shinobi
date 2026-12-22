@@ -18,10 +18,10 @@ python3 install.py
 
 The installer links `~/.claude/skills/shinobi` (or `$CLAUDE_CONFIG_DIR/skills/shinobi`) to this clone and tells you whether the [official Exa plugin](https://exa.ai/claude) is ready. Keep the clone in place. Public research needs the plugin: install it with `claude plugin install exa@claude-plugins-official`, enable it in `/plugin` and sign in with `/mcp`. Local-only research works without it.
 
-Open Claude Code in the project you want to study and describe the change. `/shinobi` runs that turn on Claude Opus 5.5 at `xhigh` effort. To keep the profile for the whole session, start Claude Code with it:
+Open Claude Code in the project you want to study and describe the change. `/shinobi` runs that turn on Claude Opus 5.6 at `high` effort. To keep the profile for the whole session, start Claude Code with it:
 
 ```sh
-claude --model claude-opus-5-5 --effort xhigh
+claude --model claude-opus-5-6 --effort high
 ```
 
 > /shinobi Research the ingress controller upgrade in this repo and ../platform-config. Use my earlier rollout constraints. Check the upstream version matrix and find a rollback check.
@@ -121,7 +121,7 @@ Shogun fingerprints everything under `sources/`, so an edited copy of the brief 
 
 | Setting | Default | How to change it |
 | --- | --- | --- |
-| Researcher | Claude Opus 5.5, `xhigh` | The skill sets both for the turn you start with `/shinobi`. Use the start line above for the whole session. |
+| Researcher | Claude Opus 5.6, `high` | The skill sets both for the turn you start with `/shinobi`. Use the start line above for the whole session. |
 | Public search | The official Exa plugin | Required for online research. Say "offline" or "local sources only" to skip it. |
 | Run records | `~/.local/state/shinobi` | Set `SHINOBI_HOME`, or `XDG_STATE_HOME`. Keep it outside your projects. |
 | Shogun helper | `~/.claude/skills/shogun/shogun.py` | Set `SHINOBI_SHOGUN`. |
@@ -131,7 +131,7 @@ Shogun fingerprints everything under `sources/`, so an edited copy of the brief 
 For a session without web tools, start Claude Code with them removed. `SHINOBI_OFFLINE=1` also makes every new run local-only and stops an online run from continuing there. Bash and any other connected server can still reach the network:
 
 ```sh
-SHINOBI_OFFLINE=1 claude --model claude-opus-5-5 --effort xhigh \
+SHINOBI_OFFLINE=1 claude --model claude-opus-5-6 --effort high \
   --disallowedTools "WebSearch,WebFetch,mcp__plugin_exa_exa"
 ```
 

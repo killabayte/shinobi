@@ -74,7 +74,7 @@ Two independent reviews at maximum effort, Fable 5.2 and Astra 6.3 (2026-12-17),
 - **Problem.** `status` failed with one line as soon as a cited file changed, the normal state after Niten implements the plan, and printed an operating-system error while the lock was held (Fable R2, R13). A run recorded no time, version, effort or rating (both reviews).
 - **Change.** `status` reads without the lock and returns `stale`, the changed sources, and whether the Shogun copies still match. `init` records `created` and `effort` (from `CLAUDE_EFFORT`, which Claude Code exports to Bash). `evidence.json` records `sealed_at` and `skill`, a digest of the instructions and helper code. `feedback RUN` stores the user's 1-to-5 rating and the change that would raise it.
 - **Check.** `test_dirty_worktree_and_drift`, `test_feedback`.
-- **Field check.** Whether `CLAUDE_EFFORT` shows the skill's `xhigh` in a session started at `high` is unverified. Compare it on the first real runs before any cycle relies on it. When Kurama drives a run, `init` runs outside the researcher's session, so `run.json` held the effort of the session that ran Kurama, or none. Kurama now sets `CLAUDE_EFFORT` to its researcher's effort for that call (issue #5).
+- **Field check.** Whether `CLAUDE_EFFORT` shows the skill's `high` in a session started at `medium` is unverified. Compare it on the first real runs before any cycle relies on it. When Kurama drives a run, `init` runs outside the researcher's session, so `run.json` held the effort of the session that ran Kurama, or none. Kurama now sets `CLAUDE_EFFORT` to its researcher's effort for that call (issue #5).
 
 ## S12. A published caller contract (accepted 0; policy in the Kurama follow-up)
 
