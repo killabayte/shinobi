@@ -5,14 +5,16 @@
 
 cases/<case>/ holds a request, a small project and the files that its `planted` variant adds or replaces. A job lets
 Claude follow the SKILL.md under test for that request, offline and with research only. A script compares the sealed
-evidence.json with expect/<case>.json. The session sees neither the expectations nor the notes of a case.
+evidence.json with expect/<case>.json. The runner leaves the expectations and the notes of a case out of the copied
+project and of the request. It does not keep the session from reading other files of this machine.
 
-Each job makes one live model call: 4 in a full run. Never run it in CI. A job works in a temporary folder, and its
-shell commands run in the Bash sandbox of Claude Code: they write only there and in Claude Code's own temporary
-folder, reach no network and cannot leave the sandbox. They still read most of your files, the file tools are
-outside the sandbox, and settings that an organisation manages still apply. Results go to the git-ignored improve/private/replay/<label>/, each with the Claude Code version
-that made it. A repeated command makes only the calls that have no result yet, so an independent repetition needs
-another label. The figures after each result are measurements, not expectations.
+Each job makes one live model call: 4 in a full run. Never run it in CI. A job works in a temporary folder. The
+runner approves every shell command of the session and asks Claude Code to run each in its Bash sandbox, with no
+unsandboxed retry. It starts no job when Claude Code does not report the sandbox as on, or when a managed settings
+file of this machine sets `sandbox`. improve/README.md says what the sandbox was measured to stop, what it leaves
+open and what the runner cannot verify. Results go to the git-ignored improve/private/replay/<label>/. A new result
+holds the Claude Code version that made it. A repeated command makes only the calls that have no result yet, so an
+independent repetition needs another label. The figures after each result are measurements, not expectations.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -30,11 +32,18 @@ HERE = Path(__file__).resolve().parent
 RESEARCHER = {"model": "claude-opus-5-6", "effort": "high"}
 VARIANTS = ("sound", "planted")
 NO_CACHE = shutil.ignore_patterns("__pycache__")
-# Nobody answers a permission prompt in a job, and approving commands by their name does not do: Claude Code refuses a
-# helper command that carries JSON on stdin, because it cannot check such a command before it runs. So every shell
-# command is approved, and the sandbox limits what a command can do. Claude Code does not start without it. The
-# operator's own settings are not loaded: a command that they exclude from the sandbox would run outside it.
+# Nobody answers a permission prompt in a job. With commands approved by their name, Claude Code 2.1.357 denied a
+# helper command with JSON in a here-document, because it could not check that command before it ran. So every shell
+# command is approved, and these settings ask for the sandbox: on, no retry outside it, and an exit at the start when
+# it cannot start. `--setting-sources project` leaves the user and local settings files out, where a command could be
+# excluded from the sandbox. Managed settings outrank all of this: see `confined` and `managed`.
 SANDBOX = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}}
+# Where Claude Code reads managed settings files. A policy from a server, from device management or from an
+# application that embeds Claude Code is in none of them.
+MANAGED = Path({"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}
+               .get(sys.platform, "/etc/claude-code"))
+# The helper's commands, as scripts/shinobi.py names them.
+HELPER = ("init", "turn", "read", "graph", "seal", "handoff", "status", "feedback", "detach")
 SESSION = """Open {skill}/SKILL.md with the Read tool and follow this Shinobi skill for the request below.
 The repository is {project}, your current folder. Nobody can answer you during this session, so stop where you would
 wait for an answer. Your last message goes to the user.
@@ -65,11 +74,46 @@ def digests(folder):
             for path in sorted(folder.rglob("*")) if path.is_file() and "__pycache__" not in path.parts}
 
 
+def events(stream):
+    """The events in a stream of Claude Code, in order. A line that is no JSON object is skipped: a session that
+    failed can end in the middle of one."""
+    found = []
+    for line in stream.splitlines():
+        if line.startswith("{"):
+            try:
+                found.append(json.loads(line))
+            except ValueError:
+                pass
+    return [event for event in found if isinstance(event, dict)]
+
+
 def parts(stream):
     """The tool calls and their results in a stream of Claude Code, in order."""
-    events = [json.loads(line) for line in stream.splitlines() if line.startswith("{")]
-    found = [event["message"]["content"] for event in events if isinstance(event.get("message"), dict)]
+    found = [event["message"]["content"] for event in events(stream) if isinstance(event.get("message"), dict)]
     return [part for content in found if isinstance(content, list) for part in content]
+
+
+def sandbox_on(stream):
+    """What the first event of a session says of the Bash sandbox: True, False, or None when it says nothing."""
+    start = next((event for event in events(stream) if event.get("subtype") == "init"), {})
+    return start.get("sandbox_enabled")
+
+
+def managed(folder):
+    """The managed settings files in a folder that set `sandbox`, and those that cannot be read. Managed settings
+    outrank the runner's own, and it cannot tell what such a file lets out of the sandbox."""
+    found = [str(path) for path in (folder, folder / "managed-settings.d")
+             if path.exists() and not os.access(path, os.R_OK | os.X_OK)]
+    for path in [folder / "managed-settings.json", *sorted((folder / "managed-settings.d").glob("*.json"))]:
+        if path.name.startswith(".") or not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if not isinstance(data, dict) or "sandbox" in data:
+            found.append(str(path))
+    return found
 
 
 def was_read(stream, path):
@@ -81,33 +125,40 @@ def was_read(stream, path):
 
 
 def helper_commands(command):
-    """The helper's commands in one shell command, each with the rest of its line. A session writes the helper by its
-    path or through a variable that holds the path. A command behind a shell function of the session counts once at
-    most."""
-    names = re.findall(r"\b(\w+)=[\"']?[^\s\"']*shinobi\.py", command)
-    written = "|".join([r"shinobi\.py", *(rf"\$\{{?{name}\}}?" for name in names)])
-    return re.findall(rf"(?:{written})[\"']?[ \t]+([a-z]+)([^\n;|&]*)", command)
+    """The helper commands that the text of one shell command invokes, each with the rest of its line. The helper
+    stands where a command starts, after settings of variables and a Python interpreter or alone, and is written as a
+    path that ends in the file shinobi.py or as a variable that the same text sets to such a path. The word after it
+    is one of the helper's commands. Nothing else counts: not a file name among the arguments of another program, not
+    a helper behind a shell function, an alias, `eval`, `xargs` or `sh -c`, and not a variable that an earlier call
+    set. This reads the text, not what the shell ran: a line of a here-document that looks like an invocation counts."""
+    bare = r"(?:[^\s\"';|&<>()`]*/)?shinobi\.py"
+    path = rf"(?:\"(?:[^\"\n]*/)?shinobi\.py\"|'(?:[^'\n]*/)?shinobi\.py'|{bare})"
+    names = re.findall(rf"(?<![\w$])(\w+)={path}(?=[\s;&|)]|$)", command)
+    held = "|".join(rf"\$(?:{name}\b|\{{{name}\}})" for name in names)
+    helper = rf"(?:{path}|\"(?:{held})\"|(?:{held}))" if names else path
+    return re.findall(rf"(?:^|[\n;&|(`])[ \t]*(?:\w+=\S*[ \t]+)*(?:(?:\S*/)?python[\d.]*(?:[ \t]+-[A-Za-z]+)*[ \t]+)?"
+                      rf"{helper}[ \t]+[\"']?({'|'.join(HELPER)})[\"']?(?=[\s;&|)<>]|$)([^\n;|&]*)", command)
 
 
 def refused(stream):
-    """The helper commands that Claude Code denied, each with the reason given. The stream holds the whole command."""
-    events = [json.loads(line) for line in stream.splitlines() if line.startswith("{")]
+    """The helper commands in the Bash calls that Claude Code denied, each with the reason given."""
     commands = {part["id"]: part["input"].get("command", "") for part in parts(stream)
                 if part["type"] == "tool_use" and part["name"] == "Bash"}
     return [(name, event.get("decision_reason") or "no reason given")
-            for event in events if event.get("subtype") == "permission_denied"
+            for event in events(stream) if event.get("subtype") == "permission_denied"
             for name, _ in helper_commands(commands.get(event.get("tool_use_id"), ""))]
 
 
 def figures(stream, project, files):
     """What the session did and used. `named` holds the project files that a call names by their path, not those that a
-    search reads. `helper` counts the helper commands written in Bash calls that worked."""
+    search reads. `helper` counts the helper commands that `helper_commands` reads in the text of the Bash calls that
+    ended without an error. It is no count of what the shell ran."""
     calls = [part for part in parts(stream) if part["type"] == "tool_use"]
     worked = {part["tool_use_id"] for part in parts(stream) if part["type"] == "tool_result" and not part.get("is_error")}
     named = "\n".join(str(value) for call in calls for value in call["input"].values()).replace(f"{project}/", "")
     helper = [command for call in calls if call["name"] == "Bash" and call["id"] in worked
               for command, rest in helper_commands(call["input"]["command"]) if not {"-h", "--help"} & set(rest.split())]
-    last = json.loads(stream.splitlines()[-1])
+    last = events(stream)[-1]
     usage = last.get("usage") or {}
     fresh = [usage.get(key) for key in ("input_tokens", "cache_creation_input_tokens", "output_tokens")]
     return {"seconds": round(last["duration_ms"] / 1000) if "duration_ms" in last else None,
@@ -131,9 +182,45 @@ def sealed(runs):
     return max(found, key=lambda brief: brief["sealed_at"], default=None)
 
 
+def claude(args, env, **more):
+    """One call of Claude Code. A program that cannot start is a failure of the job like any other."""
+    try:
+        return subprocess.run(["claude", *args], env=env, capture_output=True, text=True, **more)
+    except OSError as failure:
+        raise JobFailed(f"`claude {args[0]}` did not start: {failure}") from None
+
+
+def confined(command, project, env):
+    """Stop before a job whose shell commands this runner cannot say are sandboxed. It reads the managed settings
+    files of this machine, and it starts a session with the job's own arguments that calls no model, the built-in
+    `/context`, and reads what Claude Code says of the sandbox there. It cannot see a policy that reaches Claude Code
+    another way, and Claude Code does not say whether a command may still leave the sandbox."""
+    files = managed(MANAGED)
+    if files:
+        raise JobFailed(f"managed settings set `sandbox` or cannot be read ({', '.join(files)}). They outrank the "
+                        "kit's own settings, and the kit approves every shell command, so no job starts")
+    start = claude(command, cwd=project, env=env, input="/context")
+    said = sandbox_on(start.stdout)
+    if said is not True:
+        raise JobFailed("Claude Code does not report the Bash sandbox as on for a session with the kit's settings (it "
+                        f"says {json.dumps(said)}{': ' + start.stderr.strip()[-300:] if start.returncode else ''}). "
+                        "The kit approves every shell command, so no job starts")
+
+
 def research(skill, case, variant, extra, out):
+    # The operator's own instructions, skills, hooks and MCP servers stay out of the session.
+    env = environment(CLAUDE_CODE_SAFE_MODE="1", SHINOBI_OFFLINE="1", **extra)
+    asked = claude(["--version"], env)
+    version = asked.stdout.strip()
+    if asked.returncode or not version:
+        raise JobFailed(f"`claude --version` gave no version: {(asked.stderr or asked.stdout).strip()[-300:]}")
     with tempfile.TemporaryDirectory(prefix="shinobi-replay-") as temp:
         where = Path(temp).resolve()
+        env["SHINOBI_HOME"] = str(where / "runs")
+        command = ["-p", "--model", RESEARCHER["model"], "--effort", RESEARCHER["effort"], "--no-session-persistence",
+                   "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
+                   "--add-dir", str(where), "--allowedTools", "Bash", "--settings", json.dumps(SANDBOX),
+                   "--setting-sources", "project", "--disallowedTools", "Agent", "WebSearch", "WebFetch"]
         source, project = HERE / "cases" / case, where / "project"
         shutil.copytree(skill, where / "skill", ignore=NO_CACHE)
         shutil.copytree(source / "project", project, ignore=NO_CACHE)
@@ -145,31 +232,25 @@ def research(skill, case, variant, extra, out):
         before = digests(project)
         files = git(project, "ls-files").splitlines()
         request = (source / "request.md").read_text(encoding="utf-8")
-        # The operator's own instructions, skills, hooks and MCP servers stay out of the session.
-        env = environment(CLAUDE_CODE_SAFE_MODE="1", SHINOBI_OFFLINE="1", SHINOBI_HOME=str(where / "runs"), **extra)
-        asked = subprocess.run(["claude", "--version"], env=env, capture_output=True, text=True)
-        version = asked.stdout.strip()
-        if asked.returncode or not version:
-            raise JobFailed(f"`claude --version` gave no version: {(asked.stderr or asked.stdout).strip()[-300:]}")
-        result = subprocess.run(
-            ["claude", "-p", "--model", RESEARCHER["model"], "--effort", RESEARCHER["effort"], "--no-session-persistence",
-             "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--add-dir", str(where),
-             "--allowedTools", "Bash", "--settings", json.dumps(SANDBOX), "--setting-sources", "project",
-             "--disallowedTools", "Agent", "WebSearch", "WebFetch"],
-            cwd=project, input=SESSION.format(skill=where / "skill", project=project, request=request), env=env,
-            capture_output=True, text=True)
+        confined(command, project, env)
+        result = claude(command, cwd=project, env=env,
+                        input=SESSION.format(skill=where / "skill", project=project, request=request))
         (out / f"{case}-{variant}.jsonl").write_text(result.stdout, encoding="utf-8")
-        if result.returncode:
-            raise JobFailed(f"claude failed: {(result.stderr or result.stdout).strip()[-1500:]}")
-        if not was_read(result.stdout, where / "skill/SKILL.md"):
-            raise JobFailed("the session did not read the skill under test")
-        brief, denied = sealed(where / "runs"), refused(result.stdout)
-        if denied and not brief:
-            # The kit failed and not the skill: the session had no way to seal.
-            raise JobFailed("Claude Code denied a helper command, so no brief was sealed: "
-                            + "; ".join(f"`{command}` ({reason})" for command, reason in denied))
+        failed = (f"claude failed: {(result.stderr or result.stdout).strip()[-1500:]}" if result.returncode
+                  else "the session did not run with the Bash sandbox on" if sandbox_on(result.stdout) is not True
+                  else "" if was_read(result.stdout, where / "skill/SKILL.md")
+                  else "the session did not read the skill under test")
+        brief = sealed(where / "runs")
+        denied = [] if brief else refused(result.stdout)
+        if denied:
+            # Both are facts of this session. Whether the denial is why no brief was sealed, the stream does not say.
+            raise JobFailed("No brief was sealed. Claude Code denied the helper command "
+                            + "; ".join(f"`{name}` ({reason})" for name, reason in denied)
+                            + (f". Also: {failed}" if failed else ""))
+        if failed:
+            raise JobFailed(failed)
         after = digests(project)
-        return {"brief": brief, "claude": version, "message": json.loads(result.stdout.splitlines()[-1])["result"],
+        return {"brief": brief, "claude": version, "message": events(result.stdout)[-1]["result"],
                 "changed": sorted(name for name in {*before, *after} if before.get(name) != after.get(name)
                                   and not name.startswith(".git/")),
                 "figures": figures(result.stdout, project, files)}

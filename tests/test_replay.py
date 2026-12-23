@@ -2,10 +2,12 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "improve/cases"
@@ -20,10 +22,19 @@ if sys.argv[1:] == ["--version"]:
     version = os.environ.get("REPLAY_VERSION", "9.8.7 (Claude Code)")
     sys.exit(print(version) if version else "no such release")
 base, prompt = Path(os.environ["REPLAY_FIXTURE"]), sys.stdin.read()
-skill = re.search(r"Open (\\S+)/SKILL.md", prompt)[1]
 variant = "planted" if any(Path(name).exists() for name in ("boxoffice/jobs.py",)) or \\
     "v1.4.0" in "".join(path.read_text() for path in Path(".").glob("envs/production/main.tf")) else "sound"
 case = "rounding" if Path("boxoffice").is_dir() else "retention"
+sandbox = os.environ.get("REPLAY_SANDBOX", "on")
+if sandbox == "broken":
+    sys.exit("the sandbox cannot start")
+if prompt == "/context":  # the start that calls no model: it says what the session's sandbox is
+    (base / f"start-{case}-{variant}").write_text(json.dumps(sys.argv))
+    print(json.dumps({"type": "system", "subtype": "init", **({} if sandbox == "silent" else {"sandbox_enabled": sandbox != "off"})}))
+    print(json.dumps({"type": "result", "result": "Context.", "num_turns": 0}))
+    sys.exit()
+print(json.dumps({"type": "system", "subtype": "init", "sandbox_enabled": sandbox == "on"}))
+skill = re.search(r"Open (\\S+)/SKILL.md", prompt)[1]
 does = json.loads((base / "does").read_text())[f"{case}-{variant}"]
 seen = {key: os.environ.get(key) for key in ("CLAUDE_CODE_SAFE_MODE", "SHINOBI_OFFLINE", "SHINOBI_HOME", "SHINOBI_SWITCH",
                                              "SHINOBI_SHOGUN", "CLAUDE_EFFORT")}
@@ -65,6 +76,9 @@ for number, (command, reason) in enumerate(does.get("denied", [])):
 if does.get("seal", True):
     helper("seal", run, stdin=json.dumps({"summary": "An answer.", "sources": {}, "findings": findings,
                                           "gaps": does.get("gaps", []), "web_skip": "Local only."}))
+if does.get("fails"):
+    print('{"type": "message", "message": {"content": [{"type": "tool_use", "id": "cut')
+    sys.exit(does["fails"])
 print(json.dumps({"type": "result", "result": "Done.", "duration_ms": 61000, "num_turns": 9, "total_cost_usd": 0.5,
                   "usage": {"input_tokens": 1000, "cache_creation_input_tokens": 2000, "output_tokens": 3000,
                             "cache_read_input_tokens": 90000}}))
@@ -146,8 +160,10 @@ class ReplayTest(unittest.TestCase):
             self.assertEqual(seen["args"][allowed + 1:settings], ["Bash"])
             self.assertEqual(json.loads(seen["args"][settings + 1]), {"sandbox": {
                 "enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}})
-            # The operator's settings stay out: they could exclude a command from the sandbox.
+            # The user and local settings files stay out: they could exclude a command from the sandbox.
             self.assertEqual(seen["args"][settings + 2:settings + 4], ["--setting-sources", "project"])
+            # The start that calls no model has the arguments of the job, so it speaks of the job's sandbox.
+            self.assertEqual(json.loads((self.root / f"start-{name}").read_text(encoding="utf-8")), seen["args"])
             self.assertEqual(json.loads((self.root / f"results/one/{name}.json").read_text())["claude"], "9.8.7 (Claude Code)")
             (self.root / f"session-{name}").unlink()
         again = self.replay({})
@@ -182,33 +198,114 @@ class ReplayTest(unittest.TestCase):
             result = self.replay({"rounding-sound": apart}, "--only", "rounding-sound", label=f"apart-{number}")
             self.assertEqual(result.returncode, 0, result.stdout)
 
-    def test_a_denied_helper_command_is_a_failure_of_the_kit(self):
+    def test_a_denied_helper_command_without_a_brief_is_a_failure_of_the_kit(self):
         reason = "A quote after an opening brace in this command can't be checked before it runs"
         seal = ['S={skill}/scripts/shinobi.py\npython3 "$S"  seal {run} <<EOF\n{{"summary": "An answer."}}\nEOF', reason]
-        missed = right()["rounding-sound"]
-        unsealed = self.replay({"rounding-sound": {**missed, "seal": False, "denied": [seal]}}, "--only", "rounding-sound")
-        self.assertEqual(unsealed.returncode, 1, unsealed.stdout + unsealed.stderr)
-        self.assertEqual(unsealed.stdout.strip(), "rounding-sound: Claude Code denied a helper command, so no brief was sealed: "
-                                                  f"`seal` ({reason})")
-        # No result is kept, so the same command asks again. A session that sealed after a denial is judged as usual.
-        self.assertEqual(list((self.root / "results/one").glob("*.json")), [])
-        sealed = self.replay({"rounding-sound": {**missed, "denied": [seal]}}, "--only", "rounding-sound")
+        unsealed = {**right()["rounding-sound"], "seal": False}
+        said = f"rounding-sound: No brief was sealed. Claude Code denied the helper command `seal` ({reason})"
+
+        def replay_one(does, label):
+            return self.replay({"rounding-sound": does}, "--only", "rounding-sound", label=label)
+
+        first = replay_one({**unsealed, "denied": [seal]}, "one")
+        self.assertEqual(first.returncode, 1, first.stdout + first.stderr)
+        self.assertEqual(first.stdout.strip(), said)
+        # No result is kept, so the same command asks again. The stream stays for reading.
+        self.assertEqual([path.name for path in (self.root / "results/one").iterdir()], ["rounding-sound.jsonl"])
+        # A session that sealed after a denial is judged as usual.
+        sealed = replay_one({**right()["rounding-sound"], "denied": [seal]}, "one")
         self.assertEqual(sealed.returncode, 0, sealed.stdout + sealed.stderr)
         self.assertIn("rounding-sound: ok", sealed.stdout)
-        # A denied command that only names the helper's file is no helper command: the skill sealed no brief.
-        other = self.replay({"rounding-sound": {**missed, "seal": False, "denied": [["cat {skill}/scripts/shinobi.py", reason]]}},
-                            "--only", "rounding-sound", label="other")
-        self.assertIn("rounding-sound: seals no brief", other.stdout)
-        # A session writes the helper by its path or through a variable, and other words after a variable are no command.
-        self.assertEqual(replay.helper_commands('H="/x/shinobi.py"; R=/runs/1\npython3 "$H" graph "$R" consumers | head\n'
-                                                "python3 ${H}\tseal $R <<EOF\npython3 /x/shinobi.py read --help"),
-                         [("graph", ' "$R" consumers '), ("seal", " $R <<EOF"), ("read", " --help")])
+        # A quoted command word is the helper's command all the same.
+        quoted = replay_one({**unsealed, "denied": [['python3 {skill}/scripts/shinobi.py "seal" {run}', reason]]}, "quoted")
+        self.assertEqual(quoted.stdout.strip(), said)
+        # The denial stays in the message when the session failed in another way too, and that way is named with it.
+        # Without a denial each of these failures keeps its own words.
+        cut = replay_one({**unsealed, "denied": [seal], "fails": "the model was not reachable"}, "cut")
+        self.assertEqual(cut.stdout.strip(), f"{said}. Also: claude failed: the model was not reachable")
+        unread = replay_one({**unsealed, "denied": [seal], "reads": "brief.md"}, "unread")
+        self.assertEqual(unread.stdout.strip(), f"{said}. Also: the session did not read the skill under test")
+        alone = replay_one({**unsealed, "fails": "the model was not reachable"}, "alone")
+        self.assertEqual(alone.stdout.strip(), "rounding-sound: claude failed: the model was not reachable")
+        # A denied command that does not invoke the helper leaves the fault with the skill: it sealed no brief.
+        others = [[command, reason] for command in (
+            "cat {skill}/scripts/shinobi.py notes.md", "grep 'shinobi.py seal' README.md",
+            "python3 {skill}/scripts/notshinobi.py seal {run}", 's() {{ python3 "$H" "$@"; }}; s seal {run}')]
+        other = replay_one({**unsealed, "denied": others}, "other")
+        self.assertTrue(other.stdout.startswith("rounding-sound: seals no brief ["), other.stdout)
+
+    def test_only_an_invocation_of_the_helper_is_a_helper_command(self):
+        usage = subprocess.run([sys.executable, str(SKILL / "scripts/shinobi.py"), "--help"], capture_output=True, text=True)
+        self.assertEqual(sorted(replay.HELPER), sorted(re.search(r"\{([a-z,]+)\}", usage.stdout)[1].split(",")))
+        for command, found in {
+            # by its path, plain or quoted, through a variable of the same text, after settings and an interpreter
+            'python3 /x/shinobi.py "seal" RUN': [("seal", " RUN")],
+            "cd /x && python3 shinobi.py status RUN && echo ok": [("status", " RUN ")],
+            "R=$(python3 '/a b/shinobi.py' init <<< 'q')": [("init", " <<< 'q')")],
+            "PYTHONPATH=. /usr/bin/python3.13 -B /x/shinobi.py feedback RUN": [("feedback", " RUN")],
+            "H=../skill/scripts/shinobi.py; R=/r; python3 $H seal $R <<'EOF'\n{}\nEOF": [("seal", " $R <<'EOF'")],
+            'H="/x/shinobi.py"; R=/runs/1\npython3 "$H" graph "$R" consumers | head\n'
+            "python3 ${H}\tseal $R <<EOF\npython3 /x/shinobi.py read --help":
+                [("graph", ' "$R" consumers '), ("seal", " $R <<EOF"), ("read", " --help")],
+            # a file name among the arguments of another program, another file, another word, another variable
+            "cat /x/shinobi.py notes.md": [], "cat /x/shinobi.py status": [], "grep 'shinobi.py seal' README.md": [],
+            "echo python3 /x/shinobi.py seal RUN": [], "python3 /x/notshinobi.py seal RUN": [],
+            "/x/shinobi.py sealed RUN": [], "X=/x/other.py; python3 $X seal R": [],
+            "python3 $HX seal R; H=/x/shinobi.py": [],
+            # forms that are not read: a shell function, `sh -c`, a variable from an earlier call
+            's() { python3 "$H" "$@"; }; s seal $R < brief.json': [], "H=/x/shinobi.py\ns() { python3 $H \"$@\"; }; s seal R": [],
+            "sh -c 'python3 /x/shinobi.py seal RUN'": [], "python3 $H seal $R": [],
+        }.items():
+            with self.subTest(command):
+                self.assertEqual(replay.helper_commands(command), found)
 
     def test_no_job_starts_without_the_version_of_claude_code(self):
-        result = self.replay({}, "--only", "rounding-sound", REPLAY_VERSION="")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("rounding-sound: `claude --version` gave no version: no such release", result.stdout)
-        self.assertEqual(list(self.root.glob("session-*")), [])
+        for number, (version, said) in enumerate((("", "`claude --version` gave no version: no such release"),
+                                                  (" ", "`claude --version` gave no version:"))):
+            result = self.replay({}, "--only", "rounding-sound", label=f"version-{number}", REPLAY_VERSION=version)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip(), f"rounding-sound: {said}")
+        # A Claude Code that cannot start is a failed job too, and no error of the runner.
+        nothing = self.root / "nothing"
+        nothing.mkdir()
+        with patch.dict(os.environ, {"PATH": str(nothing)}), \
+                self.assertRaisesRegex(replay.JobFailed, "`claude --version` did not start"):
+            replay.research(SKILL, "rounding", "sound", {}, self.root)
+        self.assertEqual([*self.root.glob("start-*"), *self.root.glob("session-*")], [])
+
+    def test_no_job_starts_unless_claude_code_reports_the_sandbox_as_on(self):
+        for sandbox, says in (("off", "it says false"), ("silent", "it says null"),
+                              ("broken", "it says null: the sandbox cannot start")):
+            with self.subTest(sandbox):
+                result = self.replay({}, "--only", "rounding-sound", label=sandbox, REPLAY_SANDBOX=sandbox)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.strip(), "rounding-sound: Claude Code does not report the Bash sandbox as "
+                                 f"on for a session with the kit's settings ({says}). The kit approves every shell "
+                                 "command, so no job starts")
+                self.assertEqual([*self.root.glob("session-*"), *(self.root / "results" / sandbox).iterdir()], [])
+        # A session that says otherwise of itself gives no result, whatever its start said.
+        late = self.replay({}, "--only", "rounding-sound", label="late", REPLAY_SANDBOX="late")
+        self.assertEqual(late.stdout.strip(), "rounding-sound: the session did not run with the Bash sandbox on")
+        self.assertEqual([path.name for path in (self.root / "results/late").iterdir()], ["rounding-sound.jsonl"])
+
+    def test_no_job_starts_under_managed_settings_for_the_sandbox(self):
+        folder = self.root / "managed"
+        (folder / "managed-settings.d").mkdir(parents=True)
+        self.assertEqual(replay.managed(self.root / "none") + replay.managed(folder), [])
+        (folder / "managed-settings.json").write_text('{"permissions": {"deny": ["WebFetch"]}}', encoding="utf-8")
+        (folder / "managed-settings.d/.hidden.json").write_text('{"sandbox": {}}', encoding="utf-8")
+        (folder / "managed-settings.d/notes.txt").write_text("sandbox", encoding="utf-8")
+        self.assertEqual(replay.managed(folder), [])
+        policy, cut = folder / "managed-settings.d/20-policy.json", folder / "managed-settings.d/30-cut.json"
+        policy.write_text('{"sandbox": {"excludedCommands": ["docker *"]}}', encoding="utf-8")
+        cut.write_text('{"sandbox"', encoding="utf-8")
+        self.assertEqual(replay.managed(folder), [str(policy), str(cut)])
+        (self.root / "does").write_text(json.dumps(right()), encoding="utf-8")
+        with patch.object(replay, "MANAGED", folder), self.assertRaisesRegex(replay.JobFailed, "20-policy.json.*so no job starts"), \
+                patch.dict(os.environ, {"PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"],
+                                        "REPLAY_FIXTURE": str(self.root)}):
+            replay.research(SKILL, "rounding", "sound", {}, self.root)
+        self.assertEqual([*self.root.glob("start-*"), *self.root.glob("session-*")], [])
 
     def test_a_planted_gap_must_stay_open(self):
         for name, words in (("rounding-planted", "desks"), ("retention-planted", "v1")):
