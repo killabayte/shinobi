@@ -7,10 +7,12 @@ cases/<case>/ holds a request, a small project and the files that its `planted` 
 Claude follow the SKILL.md under test for that request, offline and with research only. A script compares the sealed
 evidence.json with expect/<case>.json. The session sees neither the expectations nor the notes of a case.
 
-Each job makes one live model call: 4 in a full run. Never run it in CI. A job works in a temporary folder but not in
-a sandbox: the session may run commands under your account. Results go to the git-ignored
-improve/private/replay/<label>/. A repeated command makes only the calls that have no result yet, so an independent
-repetition needs another label. The figures after each result are measurements, not expectations.
+Each job makes one live model call: 4 in a full run. Never run it in CI. A job works in a temporary folder, and its
+shell commands run in the Bash sandbox of Claude Code: they write only there and in Claude Code's own temporary
+folder, reach no network and cannot leave the sandbox. They still read most of your files, the file tools are
+outside the sandbox, and settings that an organisation manages still apply. Results go to the git-ignored improve/private/replay/<label>/, each with the Claude Code version
+that made it. A repeated command makes only the calls that have no result yet, so an independent repetition needs
+another label. The figures after each result are measurements, not expectations.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +30,11 @@ HERE = Path(__file__).resolve().parent
 RESEARCHER = {"model": "claude-opus-5-6", "effort": "high"}
 VARIANTS = ("sound", "planted")
 NO_CACHE = shutil.ignore_patterns("__pycache__")
-COMMANDS = ("python3", "git", "cat", "sed", "head", "tail", "ls", "find", "grep", "rg", "wc", "cd", "echo")
+# Nobody answers a permission prompt in a job, and approving commands by their name does not do: Claude Code refuses a
+# helper command that carries JSON on stdin, because it cannot check such a command before it runs. So every shell
+# command is approved, and the sandbox limits what a command can do. Claude Code does not start without it. The
+# operator's own settings are not loaded: a command that they exclude from the sandbox would run outside it.
+SANDBOX = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}}
 SESSION = """Open {skill}/SKILL.md with the Read tool and follow this Shinobi skill for the request below.
 The repository is {project}, your current folder. Nobody can answer you during this session, so stop where you would
 wait for an answer. Your last message goes to the user.
@@ -74,6 +80,24 @@ def was_read(stream, path):
                for part in parts(stream))
 
 
+def helper_commands(command):
+    """The helper's commands in one shell command, each with the rest of its line. A session writes the helper by its
+    path or through a variable that holds the path. A shell function that wraps the helper counts once."""
+    names = re.findall(r"\b(\w+)=[\"']?[^\s\"']*shinobi\.py", command)
+    written = "|".join([r"shinobi\.py", *(rf"\$\{{?{name}\}}?" for name in names)])
+    return re.findall(rf"(?:{written})[\"']?[ \t]+([a-z]+)([^\n;|&]*)", command)
+
+
+def refused(stream):
+    """The helper commands that Claude Code denied, each with the reason given. The stream holds the whole command."""
+    events = [json.loads(line) for line in stream.splitlines() if line.startswith("{")]
+    commands = {part["id"]: part["input"].get("command", "") for part in parts(stream)
+                if part["type"] == "tool_use" and part["name"] == "Bash"}
+    return [(name, event.get("decision_reason") or "no reason given")
+            for event in events if event.get("subtype") == "permission_denied"
+            for name, _ in helper_commands(commands.get(event.get("tool_use_id"), ""))]
+
+
 def figures(stream, project, files):
     """What the session did and used. `named` holds the project files that a call names by their path, not those that a
     search reads. `helper` counts the helper commands written in Bash calls that worked."""
@@ -81,8 +105,7 @@ def figures(stream, project, files):
     worked = {part["tool_use_id"] for part in parts(stream) if part["type"] == "tool_result" and not part.get("is_error")}
     named = "\n".join(str(value) for call in calls for value in call["input"].values()).replace(f"{project}/", "")
     helper = [command for call in calls if call["name"] == "Bash" and call["id"] in worked
-              for command, rest in re.findall(r"shinobi\.py[\"']? ([a-z]+)([^\n;|&]*)", call["input"]["command"])
-              if not {"-h", "--help"} & set(rest.split())]
+              for command, rest in helper_commands(call["input"]["command"]) if not {"-h", "--help"} & set(rest.split())]
     last = json.loads(stream.splitlines()[-1])
     usage = last.get("usage") or {}
     fresh = [usage.get(key) for key in ("input_tokens", "cache_creation_input_tokens", "output_tokens")]
@@ -123,10 +146,14 @@ def research(skill, case, variant, extra, out):
         request = (source / "request.md").read_text(encoding="utf-8")
         # The operator's own instructions, skills, hooks and MCP servers stay out of the session.
         env = environment(CLAUDE_CODE_SAFE_MODE="1", SHINOBI_OFFLINE="1", SHINOBI_HOME=str(where / "runs"), **extra)
+        asked = subprocess.run(["claude", "--version"], env=env, capture_output=True, text=True)
+        version = asked.stdout.strip()
+        if asked.returncode or not version:
+            raise JobFailed(f"`claude --version` gave no version: {(asked.stderr or asked.stdout).strip()[-300:]}")
         result = subprocess.run(
             ["claude", "-p", "--model", RESEARCHER["model"], "--effort", RESEARCHER["effort"], "--no-session-persistence",
              "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--add-dir", str(where),
-             "--allowedTools", *(f"Bash({name} *)" for name in COMMANDS),
+             "--allowedTools", "Bash", "--settings", json.dumps(SANDBOX), "--setting-sources", "project",
              "--disallowedTools", "Agent", "WebSearch", "WebFetch"],
             cwd=project, input=SESSION.format(skill=where / "skill", project=project, request=request), env=env,
             capture_output=True, text=True)
@@ -135,8 +162,13 @@ def research(skill, case, variant, extra, out):
             raise JobFailed(f"claude failed: {(result.stderr or result.stdout).strip()[-1500:]}")
         if not was_read(result.stdout, where / "skill/SKILL.md"):
             raise JobFailed("the session did not read the skill under test")
+        brief, denied = sealed(where / "runs"), refused(result.stdout)
+        if denied and not brief:
+            # The kit failed and not the skill: the session had no way to seal.
+            raise JobFailed("Claude Code denied a helper command, so no brief was sealed: "
+                            + "; ".join(f"`{command}` ({reason})" for command, reason in denied))
         after = digests(project)
-        return {"brief": sealed(where / "runs"), "message": json.loads(result.stdout.splitlines()[-1])["result"],
+        return {"brief": brief, "claude": version, "message": json.loads(result.stdout.splitlines()[-1])["result"],
                 "changed": sorted(name for name in {*before, *after} if before.get(name) != after.get(name)
                                   and not name.startswith(".git/")),
                 "figures": figures(result.stdout, project, files)}
@@ -169,7 +201,9 @@ def measured(reply):
     data = reply["figures"]
     tokens = "?" if data["fresh_tokens"] is None else f"{data['fresh_tokens'] / 1000:.0f}k"
     helper = ", ".join(f"{name} {count}" for name, count in data["helper"].items())
-    return f"{data['seconds']} s, {data['calls']} calls, {len(data['named'])} files named, {tokens} fresh tokens; {helper}"
+    version = (reply.get("claude") or "of an unknown version").split(" (")[0]
+    return (f"{data['seconds']} s, {data['calls']} calls, {len(data['named'])} files named, {tokens} fresh tokens; {helper}; "
+            f"Claude Code {version}")
 
 
 def main():
