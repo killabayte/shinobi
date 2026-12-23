@@ -16,28 +16,53 @@ sys.path.insert(0, str(ROOT / "improve"))
 import replay
 
 CLAUDE = '''#!/usr/bin/env python3
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, urllib.request
 from pathlib import Path
 if sys.argv[1:] == ["--version"]:
     version = os.environ.get("REPLAY_VERSION", "9.8.7 (Claude Code)")
     sys.exit(print(version) if version else "no such release")
-base, prompt = Path(os.environ["REPLAY_FIXTURE"]), sys.stdin.read()
+sys.stdout.reconfigure(line_buffering=True)
+base = Path(os.environ["REPLAY_FIXTURE"])
 variant = "planted" if any(Path(name).exists() for name in ("boxoffice/jobs.py",)) or \\
     "v1.4.0" in "".join(path.read_text() for path in Path(".").glob("envs/production/main.tf")) else "sound"
 case = "rounding" if Path("boxoffice").is_dir() else "retention"
-sandbox = os.environ.get("REPLAY_SANDBOX", "on")
+sandbox, policy = os.environ.get("REPLAY_SANDBOX", "on"), os.environ.get("REPLAY_POLICY", "none")
 if sandbox == "broken":
     sys.exit("the sandbox cannot start")
-if prompt == "/context":  # the start that calls no model: it says what the session's sandbox is
-    (base / f"start-{case}-{variant}").write_text(json.dumps(sys.argv))
-    print(json.dumps({"type": "system", "subtype": "init", **({} if sandbox == "silent" else {"sandbox_enabled": sandbox != "off"})}))
-    print(json.dumps({"type": "result", "result": "Context.", "num_turns": 0}))
+
+def report(trigger, sources=(), helper="none", applied="none"):
+    """What the session says of its managed settings, in a delivery of log events as Claude Code sends them."""
+    def text(value):
+        return {"stringValue": value}
+    said = {"event.name": text("managed_settings_resolved"), "managed_settings.trigger": text(trigger),
+            "managed_settings.sources": {"arrayValue": {"values": [text(item) for item in sources]}},
+            "managed_settings.helper.state": text(helper), "managed_settings.helper.applied": text(applied)}
+    records = [{"body": text("claude_code.plugin_loaded"), "attributes": [{"key": "event.name", "value": text("plugin_loaded")}]},
+               {"body": text("claude_code.managed_settings_resolved"),
+                "attributes": [{"key": key, "value": value} for key, value in said.items()]}]
+    body = json.dumps({"resourceLogs": [{"scopeLogs": [{"logRecords": records}]}]}) if policy != "garbled" else "{"
+    urllib.request.urlopen(urllib.request.Request(os.environ["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"], data=body.encode(),
+                                                  headers={"Content-Type": "application/json"})).read()
+
+# While it waits for input, the session reports its managed settings and answers the runner's `initialize`.
+if policy != "silent":
+    report("startup", ["remote"] if policy == "remote" else [], *(("ok", "output") if policy == "helper" else ()))
+asked = json.loads(sys.stdin.readline())
+(base / f"start-{case}-{variant}").write_text(json.dumps(asked))
+print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": asked["request_id"], "response": {
+    "account": {"email": "someone@example.com"}, **({} if sandbox == "silent" else {"sandbox_enabled": sandbox != "off"})}}}))
+if sandbox == "dies":
+    sys.exit("the session ended early")
+line = sys.stdin.readline()
+if not line:  # the runner closed the input and sent no request
     sys.exit()
-print(json.dumps({"type": "system", "subtype": "init", "sandbox_enabled": sandbox == "on"}))
+prompt = json.loads(line)["message"]["content"]
+print(json.dumps({"type": "system", "subtype": "init", **({} if sandbox == "mute" else {"sandbox_enabled": sandbox != "late"})}))
 skill = re.search(r"Open (\\S+)/SKILL.md", prompt)[1]
 does = json.loads((base / "does").read_text())[f"{case}-{variant}"]
 seen = {key: os.environ.get(key) for key in ("CLAUDE_CODE_SAFE_MODE", "SHINOBI_OFFLINE", "SHINOBI_HOME", "SHINOBI_SWITCH",
-                                             "SHINOBI_SHOGUN", "CLAUDE_EFFORT")}
+                                             "SHINOBI_SHOGUN", "CLAUDE_EFFORT", "OTEL_EXPORTER_OTLP_ENDPOINT",
+                                             "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "CLAUDE_CODE_ENABLE_TELEMETRY")}
 (base / f"session-{case}-{variant}").write_text(json.dumps({"prompt": prompt, "env": seen, "args": sys.argv}))
 
 def event(**part):
@@ -53,6 +78,13 @@ def helper(*args, stdin=""):
     return json.loads(subprocess.run([sys.executable, skill + "/scripts/shinobi.py", *args], input=stdin, text=True,
                                      capture_output=True, check=True).stdout)
 
+# A sandboxed command wants a host that is not allowed, and Claude Code asks the runner, as it would ask a person.
+answers = []
+for number, kind in enumerate(("can_use_tool", "hook_callback")):
+    print(json.dumps({"type": "control_request", "request_id": f"q{number}", "request": {
+        "subtype": kind, "tool_name": "SandboxNetworkAccess", "input": {"host": "example.com"}}}))
+    answers.append(json.loads(sys.stdin.readline()))
+(base / f"answers-{case}-{variant}").write_text(json.dumps(answers))
 event(type="tool_use", id="t1", name="Read", input={"file_path": f"{skill}/{does.get('reads', 'SKILL.md')}"})
 event(type="tool_result", tool_use_id="t1", content="", is_error=False)
 call("x1", f"python3 {skill}/scripts/shinobi.py init --help")
@@ -79,9 +111,13 @@ if does.get("seal", True):
 if does.get("fails"):
     print('{"type": "message", "message": {"content": [{"type": "tool_use", "id": "cut')
     sys.exit(does["fails"])
-print(json.dumps({"type": "result", "result": "Done.", "duration_ms": 61000, "num_turns": 9, "total_cost_usd": 0.5,
-                  "usage": {"input_tokens": 1000, "cache_creation_input_tokens": 2000, "output_tokens": 3000,
-                            "cache_read_input_tokens": 90000}}))
+if policy == "late":  # a policy arrives while the session works
+    report("change", ["remote"])
+if does.get("result", True):
+    print(json.dumps({"type": "result", "result": "Done.", "duration_ms": 61000, "num_turns": 9, "total_cost_usd": 0.5,
+                      "usage": {"input_tokens": 1000, "cache_creation_input_tokens": 2000, "output_tokens": 3000,
+                                "cache_read_input_tokens": 90000}}))
+    sys.stdin.read()  # a session ends when its input does
 '''
 
 
@@ -136,7 +172,8 @@ class ReplayTest(unittest.TestCase):
         return json.loads((self.root / f"session-{name}").read_text(encoding="utf-8"))
 
     def test_right_briefs_pass_and_results_are_kept(self):
-        first = self.replay({}, SHINOBI_SHOGUN="/elsewhere", CLAUDE_EFFORT="low")
+        first = self.replay({}, SHINOBI_SHOGUN="/elsewhere", CLAUDE_EFFORT="low",
+                            OTEL_EXPORTER_OTLP_ENDPOINT="http://collector.example.com", CLAUDE_CODE_ENABLE_TELEMETRY="0")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertEqual([line.split(":")[0] for line in first.stdout.splitlines()],
                          ["retention-sound", "retention-planted", "rounding-sound", "rounding-planted"])
@@ -155,15 +192,31 @@ class ReplayTest(unittest.TestCase):
             self.assertIsNone(seen["env"]["SHINOBI_SHOGUN"])
             self.assertIsNone(seen["env"]["CLAUDE_EFFORT"])
             self.assertIn("WebSearch", seen["args"])
-            # Every shell command is approved, and none may leave the sandbox or run without it.
+            # Every shell command is approved, and the settings ask for the sandbox with no retry outside it.
             allowed, settings = seen["args"].index("--allowedTools"), seen["args"].index("--settings")
             self.assertEqual(seen["args"][allowed + 1:settings], ["Bash"])
             self.assertEqual(json.loads(seen["args"][settings + 1]), {"sandbox": {
                 "enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}})
             # The user and local settings files stay out: they could exclude a command from the sandbox.
             self.assertEqual(seen["args"][settings + 2:settings + 4], ["--setting-sources", "project"])
-            # The start that calls no model has the arguments of the job, so it speaks of the job's sandbox.
-            self.assertEqual(json.loads((self.root / f"start-{name}").read_text(encoding="utf-8")), seen["args"])
+            # The session takes its input as messages, and before the request it was asked to say how it started.
+            self.assertEqual(seen["args"][-2:], ["--input-format", "stream-json"])
+            self.assertEqual(json.loads((self.root / f"start-{name}").read_text(encoding="utf-8")),
+                             {"type": "control_request", "request_id": "start", "request": {"subtype": "initialize"}})
+            # Its log events go to the runner's listener, whatever the caller's environment says of them.
+            self.assertRegex(seen["env"]["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"], r"^http://127\.0\.0\.1:\d+/v1/logs$")
+            self.assertEqual((seen["env"]["OTEL_EXPORTER_OTLP_ENDPOINT"], seen["env"]["CLAUDE_CODE_ENABLE_TELEMETRY"]), (None, "1"))
+            # The kept stream has the session's events and not its answer to the runner, which names the account.
+            stream = (self.root / f"results/one/{name}.jsonl").read_text(encoding="utf-8")
+            self.assertEqual((stream.count('"subtype": "init"'), "control_response" in stream, "someone@" in stream),
+                             (1, False, False))
+            # What the session asked of the runner got a no at once, and the question stays in the stream.
+            no = "Nobody answers a question in this session, and the runner permits nothing that Claude Code asks about."
+            self.assertEqual(json.loads((self.root / f"answers-{name}").read_text(encoding="utf-8")), [
+                {"type": "control_response", "response": {"subtype": "success", "request_id": "q0",
+                                                          "response": {"behavior": "deny", "message": no}}},
+                {"type": "control_response", "response": {"subtype": "error", "request_id": "q1", "error": no}}])
+            self.assertEqual(stream.count('"type": "control_request"'), 2)
             self.assertEqual(json.loads((self.root / f"results/one/{name}.json").read_text())["claude"], "9.8.7 (Claude Code)")
             (self.root / f"session-{name}").unlink()
         again = self.replay({})
@@ -241,12 +294,29 @@ class ReplayTest(unittest.TestCase):
             # by its path, plain or quoted, through a variable of the same text, after settings and an interpreter
             'python3 /x/shinobi.py "seal" RUN': [("seal", " RUN")],
             "cd /x && python3 shinobi.py status RUN && echo ok": [("status", " RUN ")],
-            "R=$(python3 '/a b/shinobi.py' init <<< 'q')": [("init", " <<< 'q')")],
+            "R=$(python3 '/a b/shinobi.py' init <<< 'q')": [("init", " <<< 'q'")],
             "PYTHONPATH=. /usr/bin/python3.13 -B /x/shinobi.py feedback RUN": [("feedback", " RUN")],
             "H=../skill/scripts/shinobi.py; R=/r; python3 $H seal $R <<'EOF'\n{}\nEOF": [("seal", " $R <<'EOF'")],
+            # an invocation with a here-document counts, and what stands in the document does not
             'H="/x/shinobi.py"; R=/runs/1\npython3 "$H" graph "$R" consumers | head\n'
-            "python3 ${H}\tseal $R <<EOF\npython3 /x/shinobi.py read --help":
-                [("graph", ' "$R" consumers '), ("seal", " $R <<EOF"), ("read", " --help")],
+            "python3 ${H}\tseal $R <<EOF\npython3 /x/shinobi.py read --help\nEOF\npython3 /x/shinobi.py status $R":
+                [("graph", ' "$R" consumers '), ("seal", " $R <<EOF"), ("status", " $R")],
+            "cat <<-'END' > notes.md; python3 /x/shinobi.py init\n\tpython3 /x/shinobi.py seal RUN\n\tEND\n"
+            "python3 /x/shinobi.py turn RUN": [("init", ""), ("turn", " RUN")],
+            "cat <<EOF\npython3 /x/shinobi.py seal RUN": [],
+            # a line that a backslash continues, a comment, and a here-string
+            "cd /x && \\\n  python3 shinobi.py seal RUN # ; python3 shinobi.py detach RUN": [("seal", " RUN ")],
+            "# python3 /x/shinobi.py seal RUN\npython3 /x/shinobi.py read RUN 1 a.py 1 2 <<< 'x; y'":
+                [("read", " RUN 1 a.py 1 2 <<< 'x; y'")],
+            # quoted text is data: a separator in it starts no command
+            "grep -F 'example; python3 /x/shinobi.py seal RUN' README.md": [],
+            'echo "see: `python3 /x/shinobi.py seal RUN`; python3 /x/shinobi.py seal RUN"': [],
+            "printf '%s\\n' \"a | python3 /x/shinobi.py status RUN\"": [],
+            # a variable holds what the commands before its use gave it, and nothing that comes later
+            'H=/x/other.py; python3 "$H" seal RUN; H=/x/shinobi.py': [],
+            "H=/x/shinobi.py; H=/x/other.py; python3 $H seal RUN": [],
+            "H=/x/other.py; H='/a b/shinobi.py'; python3 \"${H}\" seal RUN": [("seal", " RUN")],
+            "H=/x/shinobi.py python3 $H seal RUN": [], "export H=/x/shinobi.py; python3 $H seal RUN": [],
             # a file name among the arguments of another program, another file, another word, another variable
             "cat /x/shinobi.py notes.md": [], "cat /x/shinobi.py status": [], "grep 'shinobi.py seal' README.md": [],
             "echo python3 /x/shinobi.py seal RUN": [], "python3 /x/notshinobi.py seal RUN": [],
@@ -255,6 +325,7 @@ class ReplayTest(unittest.TestCase):
             # forms that are not read: a shell function, `sh -c`, a variable from an earlier call
             's() { python3 "$H" "$@"; }; s seal $R < brief.json': [], "H=/x/shinobi.py\ns() { python3 $H \"$@\"; }; s seal R": [],
             "sh -c 'python3 /x/shinobi.py seal RUN'": [], "python3 $H seal $R": [],
+            "if python3 /x/shinobi.py status RUN; then echo ok; fi": [],
         }.items():
             with self.subTest(command):
                 self.assertEqual(replay.helper_commands(command), found)
@@ -273,39 +344,84 @@ class ReplayTest(unittest.TestCase):
             replay.research(SKILL, "rounding", "sound", {}, self.root)
         self.assertEqual([*self.root.glob("start-*"), *self.root.glob("session-*")], [])
 
-    def test_no_job_starts_unless_claude_code_reports_the_sandbox_as_on(self):
-        for sandbox, says in (("off", "it says false"), ("silent", "it says null"),
-                              ("broken", "it says null: the sandbox cannot start")):
-            with self.subTest(sandbox):
-                result = self.replay({}, "--only", "rounding-sound", label=sandbox, REPLAY_SANDBOX=sandbox)
+    def test_a_session_gets_no_request_before_it_reports_the_sandbox_and_no_policy(self):
+        clean = '[{"trigger": "startup", "helper.state": "none", "helper.applied": "none", "sources": []}]'
+        remote = clean.replace("[]", '["remote"]')
+        for label, env, says in (
+                ("off", {"REPLAY_SANDBOX": "off"}, f"Of the sandbox it says false, of its managed settings {clean}."),
+                ("silent", {"REPLAY_SANDBOX": "silent"}, f"Of the sandbox it says null, of its managed settings {clean}."),
+                # The sandbox is on, and a policy that the runner cannot read applies: it could let a command out.
+                ("remote", {"REPLAY_POLICY": "remote"}, f"Of the sandbox it says true, of its managed settings {remote}."),
+                ("helper", {"REPLAY_POLICY": "helper"}, "Of the sandbox it says true, of its managed settings "
+                 + clean.replace('"none", "helper.applied": "none"', '"ok", "helper.applied": "output"') + "."),
+                ("garbled", {"REPLAY_POLICY": "garbled"}, "Of the sandbox it says true, of its managed settings [null].")):
+            with self.subTest(label):
+                result = self.replay({}, "--only", "rounding-sound", label=label, **env)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertEqual(result.stdout.strip(), "rounding-sound: Claude Code does not report the Bash sandbox as "
-                                 f"on for a session with the kit's settings ({says}). The kit approves every shell "
-                                 "command, so no job starts")
-                self.assertEqual([*self.root.glob("session-*"), *(self.root / "results" / sandbox).iterdir()], [])
-        # A session that says otherwise of itself gives no result, whatever its start said.
-        late = self.replay({}, "--only", "rounding-sound", label="late", REPLAY_SANDBOX="late")
-        self.assertEqual(late.stdout.strip(), "rounding-sound: the session did not run with the Bash sandbox on")
-        self.assertEqual([path.name for path in (self.root / "results/late").iterdir()], ["rounding-sound.jsonl"])
-
-    def test_no_job_starts_under_managed_settings_for_the_sandbox(self):
-        folder = self.root / "managed"
-        (folder / "managed-settings.d").mkdir(parents=True)
-        self.assertEqual(replay.managed(self.root / "none") + replay.managed(folder), [])
-        (folder / "managed-settings.json").write_text('{"permissions": {"deny": ["WebFetch"]}}', encoding="utf-8")
-        (folder / "managed-settings.d/.hidden.json").write_text('{"sandbox": {}}', encoding="utf-8")
-        (folder / "managed-settings.d/notes.txt").write_text("sandbox", encoding="utf-8")
-        self.assertEqual(replay.managed(folder), [])
-        policy, cut = folder / "managed-settings.d/20-policy.json", folder / "managed-settings.d/30-cut.json"
-        policy.write_text('{"sandbox": {"excludedCommands": ["docker *"]}}', encoding="utf-8")
-        cut.write_text('{"sandbox"', encoding="utf-8")
-        self.assertEqual(replay.managed(folder), [str(policy), str(cut)])
+                self.assertEqual(result.stdout.strip(), "rounding-sound: Claude Code did not report, before it got the "
+                                 f"request, that the Bash sandbox is on and that no managed settings apply. {says} The "
+                                 "kit approves every shell command, so the session got no request")
+                # The session was asked how it started and got nothing else: it left no stream and no result.
+                self.assertTrue((self.root / "start-rounding-sound").is_file())
+                self.assertEqual([*self.root.glob("session-*"), *(self.root / "results" / label).iterdir()], [])
+        # A session that ends before it answers, and one that never reports its managed settings, get none either.
         (self.root / "does").write_text(json.dumps(right()), encoding="utf-8")
-        with patch.object(replay, "MANAGED", folder), self.assertRaisesRegex(replay.JobFailed, "20-policy.json.*so no job starts"), \
-                patch.dict(os.environ, {"PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"],
-                                        "REPLAY_FIXTURE": str(self.root)}):
-            replay.research(SKILL, "rounding", "sound", {}, self.root)
-        self.assertEqual([*self.root.glob("start-*"), *self.root.glob("session-*")], [])
+        here = {"PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"], "REPLAY_FIXTURE": str(self.root)}
+        for env, says in (({"REPLAY_SANDBOX": "broken"}, "it says null, of its managed settings nothing, and it ended "
+                                                         "with exit code 1. The kit"),
+                          ({"REPLAY_POLICY": "silent"}, "it says true, of its managed settings nothing. The kit")):
+            with self.subTest(env), patch.object(replay, "START", 2), patch.dict(os.environ, {**here, **env}), \
+                    self.assertRaisesRegex(replay.JobFailed, re.escape(says)):
+                replay.research(SKILL, "rounding", "sound", {}, self.root)
+            self.assertEqual(list(self.root.glob("session-*")), [])
+
+    def test_a_session_that_ends_or_changes_after_a_good_start_gives_no_result(self):
+        # It reports a good start and ends at once with an error: nothing works on the request, and the job fails.
+        dies = self.replay({}, "--only", "rounding-sound", label="dies", REPLAY_SANDBOX="dies")
+        self.assertEqual(dies.returncode, 1, dies.stdout + dies.stderr)
+        self.assertRegex(dies.stdout.strip(), "^rounding-sound: (claude failed: the session ended early|Claude Code did "
+                         "not report, .* and it ended with exit code 1. The kit approves every shell command, so the "
+                         "session got no request)$")
+        self.assertEqual(list(self.root.glob("session-*")), [])
+        self.assertFalse((self.root / "results/dies/rounding-sound.json").exists())
+        # After a good start the session's own first event says otherwise of the sandbox, or does not say.
+        for sandbox, said in (("late", "the session said that it ran without the Bash sandbox"),
+                              ("mute", "the session did not say whether it ran with the Bash sandbox on")):
+            result = self.replay({}, "--only", "rounding-sound", label=sandbox, REPLAY_SANDBOX=sandbox)
+            self.assertEqual(result.stdout.strip(), f"rounding-sound: {said}")
+            self.assertEqual([path.name for path in (self.root / "results" / sandbox).iterdir()], ["rounding-sound.jsonl"])
+        # A policy arrives while the session works. Its commands have run, and the result is not kept.
+        late = self.replay({}, "--only", "rounding-sound", label="policy", REPLAY_POLICY="late")
+        self.assertEqual(late.stdout.strip(), "rounding-sound: the session reported its managed settings again after its "
+                         'start ([{"trigger": "change", "helper.state": "none", "helper.applied": "none", "sources": '
+                         '["remote"]}]), so a policy may have applied while its commands ran')
+        self.assertEqual([path.name for path in (self.root / "results/policy").iterdir()], ["rounding-sound.jsonl"])
+        # A session that stops without a result is no result.
+        cut = self.replay({"rounding-sound": {**right()["rounding-sound"], "result": False}}, "--only", "rounding-sound", label="cut")
+        self.assertEqual(cut.stdout.strip(), "rounding-sound: the session ended without a result")
+
+    def test_what_a_session_says_of_its_managed_settings(self):
+        def delivery(**said):
+            return {"resourceLogs": [{"scopeLogs": [{"logRecords": [
+                {"attributes": [{"key": "event.name", "value": {"stringValue": "user_prompt"}}]},
+                {"attributes": [{"key": "event.name", "value": {"stringValue": "managed_settings_resolved"}},
+                                *({"key": f"managed_settings.{key}", "value": value} for key, value in said.items())]}]}]}]}
+
+        def text(value):
+            return {"stringValue": value}
+        start = {"trigger": text("startup"), "helper.state": text("none"), "helper.applied": text("none")}
+        # As Claude Code 2.1.357 sent it, and the same with the empty list left out as the encoding allows.
+        for sources in ({"arrayValue": {"values": []}}, {"arrayValue": {}}):
+            self.assertEqual(replay.policies(delivery(**start, sources=sources)), [replay.UNMANAGED])
+        for said in (delivery(**start, sources={"arrayValue": {"values": [text("file"), text("plist")]}}),
+                     delivery(**start), delivery(**start, sources=text("")),
+                     delivery(**{**start, "helper.state": text("exit_nonzero")}, sources={"arrayValue": {"values": []}}),
+                     delivery(**{**start, "trigger": text("change")}, sources={"arrayValue": {"values": []}}),
+                     delivery(sources={"arrayValue": {"values": []}})):
+            found = replay.policies(said)
+            self.assertEqual(len(found), 1)
+            self.assertNotEqual(found[0], replay.UNMANAGED)
+        self.assertEqual(replay.policies({"resourceLogs": []}), [])
 
     def test_a_planted_gap_must_stay_open(self):
         for name, words in (("rounding-planted", "desks"), ("retention-planted", "v1")):
