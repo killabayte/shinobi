@@ -131,8 +131,8 @@ With any other answer, with none within 60 seconds, or when the session has ende
 What these reports do not show:
 
 - They are Claude Code's account of itself and no observation from outside. A source that delivers a policy was never produced here: that case rests on the documentation and on a stand-in in the tests. `sandbox_enabled` is not in the documentation that was read for this change; the field was read in Claude Code 2.1.357. The event needs Claude Code 2.1.274 or later: an older one sends none, and its sessions get no request.
-- A policy can change while a session works. Claude Code then sends the event again, and the runner keeps no result of that session. The commands that ran in between have run.
-- Settings that outrank the environment can send the log events elsewhere than to the runner's listener. Then none arrives there, and the session gets no request. The runner does not keep the events on this machine: it only asks for them.
+- A policy can change while a session works. By the documentation Claude Code then sends the event again, and the runner keeps no result of a session that sent it twice. The commands that ran in between have run.
+- Settings that outrank the environment can send the log events elsewhere than to the runner's listener. Then none arrives there, and the session gets no request. So the runner asks that the events stay on this machine and cannot promise it.
 - The session's own first `init` event, wherever it stands in the stream, must say `sandbox_enabled: true` as well. If it says `false` or nothing, the job gives no result.
 - With the start check passed and a later failure of the sandbox, Claude Code refuses the sandboxed commands, by its documentation. The runner does not test that.
 
