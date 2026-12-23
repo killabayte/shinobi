@@ -46,7 +46,7 @@ SANDBOX = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "fail
 # What a session must report of its managed settings before it gets a request: the event at its start, no source
 # that delivers a policy, and no policy helper. The names are those of Claude Code's `managed_settings_resolved`.
 UNMANAGED = {"trigger": "startup", "sources": [], "helper.state": "none", "helper.applied": "none"}
-START = 60  # seconds that a session has to report its sandbox and its managed settings
+START = 60  # about the seconds that a session has to report its sandbox and its managed settings
 NOBODY = "Nobody answers a question in this session, and the runner permits nothing that Claude Code asks about."
 # The helper's commands, as scripts/shinobi.py names them.
 HELPER = ("init", "turn", "read", "graph", "seal", "handoff", "status", "feedback", "detach")
@@ -102,24 +102,38 @@ def parts(stream):
 
 
 def sandbox_on(stream):
-    """What the first event with the subtype `init` says of the Bash sandbox, wherever it stands in the stream:
-    True, False, or None when there is no such event or it does not say."""
+    """What the first event with the subtype `init` says of the Bash sandbox, wherever it stands in the stream. Only
+    True counts as on. False says that it is off, None that there is no such event or that it does not say, and any
+    other value stands as it came."""
     start = next((event for event in events(stream) if event.get("subtype") == "init"), {})
     return start.get("sandbox_enabled")
 
 
 def policies(data):
     """What the `managed_settings_resolved` events in one delivery of Claude Code's log events say, each as the four
-    values that UNMANAGED names. A value in another form than the documented one is None, which equals nothing."""
+    values that UNMANAGED names. A value counts only in its documented encoding: a text as `stringValue`, and the
+    sources as `arrayValue` with a list of such texts in `values`, which the encoding leaves out when the list is
+    empty. A value in any other form is None, or None in the list, and so equals nothing in UNMANAGED. An event that
+    holds an attribute twice has no reading, and neither has a delivery in another form: both raise."""
+    def said_text(value):
+        word = value.get("stringValue") if isinstance(value, dict) else None
+        return word if isinstance(word, str) else None
+
     found = []
     for record in (record for resource in data["resourceLogs"] for scope in resource["scopeLogs"]
                    for record in scope["logRecords"]):
-        said = {item["key"]: item["value"] for item in record.get("attributes", [])}
-        if said.get("event.name", {}).get("stringValue") == "managed_settings_resolved":
-            sources = said.get("managed_settings.sources", {}).get("arrayValue")
-            found.append({**{key: said.get(f"managed_settings.{key}", {}).get("stringValue")
-                             for key in ("trigger", "helper.state", "helper.applied")},
-                          "sources": None if sources is None else [item.get("stringValue") for item in sources.get("values", [])]})
+        pairs = [(item["key"], item["value"]) for item in record.get("attributes", [])]
+        if not any(key == "event.name" and said_text(value) == "managed_settings_resolved" for key, value in pairs):
+            continue
+        said = dict(pairs)
+        if len(said) != len(pairs):
+            raise ValueError("an attribute of the event stands twice")
+        sources = said.get("managed_settings.sources")
+        array = sources.get("arrayValue") if isinstance(sources, dict) else None
+        values = array.get("values", []) if isinstance(array, dict) else None
+        found.append({**{key: said_text(said.get(f"managed_settings.{key}"))
+                         for key in ("trigger", "helper.state", "helper.applied")},
+                      "sources": [said_text(item) for item in values] if isinstance(values, list) else None})
     return found
 
 
@@ -287,15 +301,24 @@ def sealed(runs):
 
 def session(command, project, env, prompt):
     """One session of Claude Code, which gets `prompt` only after it has said two things of itself while it waits
-    for input: in its answer to `initialize` that the Bash sandbox is on, and in its log event
-    `managed_settings_resolved` that no managed source delivers a policy and no policy helper applies. Then the
-    settings in force are the runner's own over those of the invented project. Any other answer, none within START
-    seconds, or a session that has ended raises before the prompt is sent. Returns the exit code, the events, what
-    went to stderr, and what the session reported of its managed settings after its start: with such a report a
-    policy changed while commands could run, which nothing here can undo.
+    for input: in a successful answer to the runner's `initialize` that the Bash sandbox is on, and in its log event
+    `managed_settings_resolved` that no managed source delivers a policy and no policy helper applies. Neither
+    report lists the commands that are excluded from the sandbox or says whether a retry outside it is allowed. That
+    the settings in force are the runner's own is an inference from the two reports, from the settings sources that
+    the runner selects and from the invented projects, which hold no settings file. Any other answer, none within
+    about START seconds, or a session that has ended raises before the prompt is sent.
+
+    Returns the exit code, the events, what went to stderr, what the listener received of the session's managed
+    settings after its start, and why the output could not be read to its end, if so. After a further report a
+    policy may have changed while commands could run, which nothing here can undo. A later event that never reaches
+    the listener is not seen at all.
 
     The answers to the runner's own question are left out of the events: they name the account."""
-    reports, lines, answers, turn = Reports(), [], queue.Queue(), threading.Lock()
+    try:
+        reports = Reports()
+    except OSError as failure:
+        raise JobFailed(f"the runner could not listen on 127.0.0.1 for what the session reports: {failure}") from None
+    lines, unread, answers, turn = [], [], queue.Queue(), threading.Lock()
     with tempfile.TemporaryFile("w+", encoding="utf-8") as errors:
         try:
             process = subprocess.Popen(["claude", *command, "--input-format", "stream-json"], cwd=project,
@@ -314,20 +337,26 @@ def session(command, project, env, prompt):
                 pass  # the session has ended, and the caller sees that it gives no answer
 
         def read():
-            for line in process.stdout:
-                event = next(iter(events(line)), {})
-                kind, asked = event.get("type"), event.get("request") or {}
-                if kind != "control_response":
-                    lines.append(line)
-                if kind in ("control_response", "result"):
-                    answers.put(event)
-                if kind == "control_request":
-                    # A session that takes its input as messages asks its host what it would ask a person. Nobody
-                    # answers a prompt in a job, so every such question gets a no at once, and the stream keeps it.
-                    refusal = ({"subtype": "success", "response": {"behavior": "deny", "message": NOBODY}}
-                               if asked.get("subtype") == "can_use_tool" else {"subtype": "error", "error": NOBODY})
-                    say({"type": "control_response", "response": {**refusal, "request_id": event.get("request_id")}})
-            answers.put(None)  # the output has ended
+            try:
+                for line in process.stdout:
+                    event = next(iter(events(line)), {})
+                    kind, asked = event.get("type"), event.get("request")
+                    if kind != "control_response":
+                        lines.append(line)
+                    if kind in ("control_response", "result"):
+                        answers.put(event)
+                    if kind == "control_request":
+                        # A session that takes its input as messages asks its host what it would ask a person.
+                        # Nobody answers a prompt in a job, so every such question gets a no at once, and the
+                        # stream keeps it.
+                        permission = isinstance(asked, dict) and asked.get("subtype") == "can_use_tool"
+                        refusal = ({"subtype": "success", "response": {"behavior": "deny", "message": NOBODY}}
+                                   if permission else {"subtype": "error", "error": NOBODY})
+                        say({"type": "control_response", "response": {**refusal, "request_id": event.get("request_id")}})
+            except Exception as failure:  # output that ends inside a character, for one
+                unread.append(f"{type(failure).__name__}: {failure}")
+            finally:
+                answers.put(None)  # the output has ended, or nothing reads it any more
 
         def answer(until=None):
             try:
@@ -340,16 +369,24 @@ def session(command, project, env, prompt):
         try:
             until = time.monotonic() + START
             say({"type": "control_request", "request_id": "start", "request": {"subtype": "initialize"}})
-            said = ((answer(until) or {}).get("response") or {}).get("response") or {}
+            # The first thing that the session answers must be its success with this question, and nothing else.
+            first = answer(until) or {}
+            reply = first.get("response") if first.get("type") == "control_response" else None
+            answered = (isinstance(reply, dict) and reply.get("subtype") == "success"
+                        and reply.get("request_id") == "start" and isinstance(reply.get("response"), dict))
+            sandbox = reply["response"].get("sandbox_enabled") if answered else None
             while not reports.found and process.poll() is None and time.monotonic() < until:
                 time.sleep(0.05)
             policy = list(reports.found)
-            if said.get("sandbox_enabled") is not True or policy != [UNMANAGED] or process.poll() is not None:
+            if sandbox is not True or policy != [UNMANAGED] or process.poll() is not None:
                 raise JobFailed(
                     "Claude Code did not report, before it got the request, that the Bash sandbox is on and that no "
-                    f"managed settings apply. Of the sandbox it says {json.dumps(said.get('sandbox_enabled'))}, of its "
-                    f"managed settings {json.dumps(policy) if policy else 'nothing'}"
+                    "managed settings apply. "
+                    + (f"Of the sandbox it says {json.dumps(sandbox)}" if answered
+                       else "It gave no successful answer to the runner's question about its start")
+                    + f", of its managed settings {json.dumps(policy) if policy else 'nothing'}"
                     + ("" if process.poll() is None else f", and it ended with exit code {process.poll()}")
+                    + (f", and the runner could not read its output ({unread[0]})" if unread else "")
                     + ". The kit approves every shell command, so the session got no request")
             say({"type": "user", "message": {"role": "user", "content": prompt}})
             while (answer() or {"type": "result"}).get("type") != "result":
@@ -369,7 +406,7 @@ def session(command, project, env, prompt):
             reports.close()
             errors.seek(0)
             said_last = errors.read()
-        return process.returncode, "".join(lines), said_last, reports.found[len(policy):]
+        return process.returncode, "".join(lines), said_last, reports.found[len(policy):], "".join(unread)
 
 
 def research(skill, case, variant, extra, out):
@@ -400,15 +437,18 @@ def research(skill, case, variant, extra, out):
         before = digests(project)
         files = git(project, "ls-files").splitlines()
         request = (source / "request.md").read_text(encoding="utf-8")
-        code, stream, errors, later = session(command, project, env,
-                                                SESSION.format(skill=where / "skill", project=project, request=request))
+        code, stream, errors, later, unread = session(
+            command, project, env, SESSION.format(skill=where / "skill", project=project, request=request))
         (out / f"{case}-{variant}.jsonl").write_text(stream, encoding="utf-8")
-        last = (events(stream) or [{}])[-1]
-        failed = (f"claude failed: {(errors or stream).strip()[-1500:]}" if code
-                  else f"the session reported its managed settings again after its start ({json.dumps(later)}), so "
-                       "a policy may have applied while its commands ran" if later
-                  else "the session said that it ran without the Bash sandbox" if sandbox_on(stream) is False
-                  else "the session did not say whether it ran with the Bash sandbox on" if sandbox_on(stream) is None
+        last, on = (events(stream) or [{}])[-1], sandbox_on(stream)
+        ended = f"claude failed: {(errors or stream).strip()[-1500:]}" if code else ""
+        failed = (f"the runner could not read the session's output to its end ({unread})" + (f"; {ended}" if ended else "")
+                  if unread else ended if ended
+                  else f"the runner received a further report of the session's managed settings after its start "
+                       f"({json.dumps(later)}), so a policy may have changed while its commands ran" if later
+                  else "the session said that it ran without the Bash sandbox" if on is False
+                  else "the session did not say whether it ran with the Bash sandbox on" if on is None
+                  else f"the session said of the Bash sandbox what the runner cannot read: {json.dumps(on)}" if on is not True
                   else "the session ended without a result" if last.get("type") != "result"
                   else "" if was_read(stream, where / "skill/SKILL.md")
                   else "the session did not read the skill under test")

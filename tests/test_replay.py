@@ -34,12 +34,15 @@ def report(trigger, sources=(), helper="none", applied="none"):
     """What the session says of its managed settings, in a delivery of log events as Claude Code sends them."""
     def text(value):
         return {"stringValue": value}
+    values = {"textual": "", "object": {}}.get(policy, [text(item) for item in sources])  # an empty list, or not a list
     said = {"event.name": text("managed_settings_resolved"), "managed_settings.trigger": text(trigger),
-            "managed_settings.sources": {"arrayValue": {"values": [text(item) for item in sources]}},
+            "managed_settings.sources": {"arrayValue": {"values": values}},
             "managed_settings.helper.state": text(helper), "managed_settings.helper.applied": text(applied)}
+    attributes = [{"key": key, "value": value} for key, value in said.items()]
+    if policy == "twice":  # the sources stand twice, and only the last list is empty
+        attributes.insert(0, {"key": "managed_settings.sources", "value": {"arrayValue": {"values": [text("remote")]}}})
     records = [{"body": text("claude_code.plugin_loaded"), "attributes": [{"key": "event.name", "value": text("plugin_loaded")}]},
-               {"body": text("claude_code.managed_settings_resolved"),
-                "attributes": [{"key": key, "value": value} for key, value in said.items()]}]
+               {"body": text("claude_code.managed_settings_resolved"), "attributes": attributes}]
     body = json.dumps({"resourceLogs": [{"scopeLogs": [{"logRecords": records}]}]}) if policy != "garbled" else "{"
     urllib.request.urlopen(urllib.request.Request(os.environ["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"], data=body.encode(),
                                                   headers={"Content-Type": "application/json"})).read()
@@ -49,15 +52,20 @@ if policy != "silent":
     report("startup", ["remote"] if policy == "remote" else [], *(("ok", "output") if policy == "helper" else ()))
 asked = json.loads(sys.stdin.readline())
 (base / f"start-{case}-{variant}").write_text(json.dumps(asked))
-print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": asked["request_id"], "response": {
-    "account": {"email": "someone@example.com"}, **({} if sandbox == "silent" else {"sandbox_enabled": sandbox != "off"})}}}))
+# Its answer is a success with the id of the question, unless the case is an answer of another kind or to another question.
+print(json.dumps({"type": "result" if sandbox == "result" else "control_response", "response": {
+    "subtype": "error" if sandbox == "refused" else "success",
+    "request_id": "another" if sandbox == "stranger" else asked["request_id"],
+    "response": {"account": {"email": "someone@example.com"}, **({} if sandbox == "silent" else {
+        "sandbox_enabled": "true" if sandbox == "word" else sandbox != "off"})}}}))
 if sandbox == "dies":
     sys.exit("the session ended early")
 line = sys.stdin.readline()
 if not line:  # the runner closed the input and sent no request
     sys.exit()
 prompt = json.loads(line)["message"]["content"]
-print(json.dumps({"type": "system", "subtype": "init", **({} if sandbox == "mute" else {"sandbox_enabled": sandbox != "late"})}))
+print(json.dumps({"type": "system", "subtype": "init", **({} if sandbox == "mute" else {
+    "sandbox_enabled": "false" if sandbox == "odd" else sandbox != "late"})}))
 skill = re.search(r"Open (\\S+)/SKILL.md", prompt)[1]
 does = json.loads((base / "does").read_text())[f"{case}-{variant}"]
 seen = {key: os.environ.get(key) for key in ("CLAUDE_CODE_SAFE_MODE", "SHINOBI_OFFLINE", "SHINOBI_HOME", "SHINOBI_SWITCH",
@@ -109,7 +117,12 @@ if does.get("seal", True):
     helper("seal", run, stdin=json.dumps({"summary": "An answer.", "sources": {}, "findings": findings,
                                           "gaps": does.get("gaps", []), "web_skip": "Local only."}))
 if does.get("fails"):
-    print('{"type": "message", "message": {"content": [{"type": "tool_use", "id": "cut')
+    if does.get("cut") == "character":  # the output ends inside a character of two bytes
+        sys.stdout.flush()
+        sys.stdout.buffer.write('{"type": "message", "message": "caf\u00e9'.encode("utf-8")[:-1])
+        sys.stdout.buffer.flush()
+    else:
+        print('{"type": "message", "message": {"content": [{"type": "tool_use", "id": "cut')
     sys.exit(does["fails"])
 if policy == "late":  # a policy arrives while the session works
     report("change", ["remote"])
@@ -164,7 +177,7 @@ class ReplayTest(unittest.TestCase):
         (self.root / "does").write_text(json.dumps({**right(), **does}), encoding="utf-8")
         return subprocess.run(
             [sys.executable, str(ROOT / "improve/replay.py"), "--skill", str(SKILL), "--label", label,
-             "--results", str(self.root / "results"), *args], capture_output=True, text=True,
+             "--results", str(self.root / "results"), *args], capture_output=True, text=True, timeout=300,
             env={**os.environ, "PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"],
                  "REPLAY_FIXTURE": str(self.root), "PYTHONDONTWRITEBYTECODE": "1", **env})
 
@@ -278,6 +291,13 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(cut.stdout.strip(), f"{said}. Also: claude failed: the model was not reachable")
         unread = replay_one({**unsealed, "denied": [seal], "reads": "brief.md"}, "unread")
         self.assertEqual(unread.stdout.strip(), f"{said}. Also: the session did not read the skill under test")
+        # The same when the output ends inside a character, which the runner cannot read to its end: the job ends,
+        # the events before that stay, and the denial is named with both failures.
+        torn = replay_one({**unsealed, "denied": [seal], "fails": "the model was not reachable", "cut": "character"}, "torn")
+        self.assertRegex(torn.stdout.strip(), "^" + re.escape(said) + r"\. Also: the runner could not read the session's "
+                         r"output to its end \(UnicodeDecodeError: [^\n]*\); claude failed: the model was not reachable$")
+        self.assertEqual([path.name for path in (self.root / "results/torn").iterdir()], ["rounding-sound.jsonl"])
+        self.assertIn("permission_denied", (self.root / "results/torn/rounding-sound.jsonl").read_text(encoding="utf-8"))
         alone = replay_one({**unsealed, "fails": "the model was not reachable"}, "alone")
         self.assertEqual(alone.stdout.strip(), "rounding-sound: claude failed: the model was not reachable")
         # A denied command that does not invoke the helper leaves the fault with the skill: it sealed no brief.
@@ -308,7 +328,8 @@ class ReplayTest(unittest.TestCase):
             "cd /x && \\\n  python3 shinobi.py seal RUN # ; python3 shinobi.py detach RUN": [("seal", " RUN ")],
             "# python3 /x/shinobi.py seal RUN\npython3 /x/shinobi.py read RUN 1 a.py 1 2 <<< 'x; y'":
                 [("read", " RUN 1 a.py 1 2 <<< 'x; y'")],
-            # quoted text is data: a separator in it starts no command
+            # the reading takes quoted text as one word and looks for no command in it: a separator there starts
+            # none, and a command substitution in double quotes, which the shell would run, is not read
             "grep -F 'example; python3 /x/shinobi.py seal RUN' README.md": [],
             'echo "see: `python3 /x/shinobi.py seal RUN`; python3 /x/shinobi.py seal RUN"': [],
             "printf '%s\\n' \"a | python3 /x/shinobi.py status RUN\"": [],
@@ -347,6 +368,7 @@ class ReplayTest(unittest.TestCase):
     def test_a_session_gets_no_request_before_it_reports_the_sandbox_and_no_policy(self):
         clean = '[{"trigger": "startup", "helper.state": "none", "helper.applied": "none", "sources": []}]'
         remote = clean.replace("[]", '["remote"]')
+        unanswered = "It gave no successful answer to the runner's question about its start"
         for label, env, says in (
                 ("off", {"REPLAY_SANDBOX": "off"}, f"Of the sandbox it says false, of its managed settings {clean}."),
                 ("silent", {"REPLAY_SANDBOX": "silent"}, f"Of the sandbox it says null, of its managed settings {clean}."),
@@ -354,7 +376,19 @@ class ReplayTest(unittest.TestCase):
                 ("remote", {"REPLAY_POLICY": "remote"}, f"Of the sandbox it says true, of its managed settings {remote}."),
                 ("helper", {"REPLAY_POLICY": "helper"}, "Of the sandbox it says true, of its managed settings "
                  + clean.replace('"none", "helper.applied": "none"', '"ok", "helper.applied": "output"') + "."),
-                ("garbled", {"REPLAY_POLICY": "garbled"}, "Of the sandbox it says true, of its managed settings [null].")):
+                ("garbled", {"REPLAY_POLICY": "garbled"}, "Of the sandbox it says true, of its managed settings [null]."),
+                # A list of sources that is no list is not an empty one, and neither is the last of two.
+                ("textual", {"REPLAY_POLICY": "textual"}, "Of the sandbox it says true, of its managed settings "
+                 + clean.replace("[]", "null") + "."),
+                ("object", {"REPLAY_POLICY": "object"}, "Of the sandbox it says true, of its managed settings "
+                 + clean.replace("[]", "null") + "."),
+                ("twice", {"REPLAY_POLICY": "twice"}, "Of the sandbox it says true, of its managed settings [null]."),
+                # Only a success that answers the runner's own question says anything of the sandbox, and only with
+                # true or false: an answer to another question, an error, another kind of event and a word do not.
+                ("stranger", {"REPLAY_SANDBOX": "stranger"}, f"{unanswered}, of its managed settings {clean}."),
+                ("refused", {"REPLAY_SANDBOX": "refused"}, f"{unanswered}, of its managed settings {clean}."),
+                ("result", {"REPLAY_SANDBOX": "result"}, f"{unanswered}, of its managed settings {clean}."),
+                ("word", {"REPLAY_SANDBOX": "word"}, f'Of the sandbox it says "true", of its managed settings {clean}.')):
             with self.subTest(label):
                 result = self.replay({}, "--only", "rounding-sound", label=label, **env)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -367,13 +401,21 @@ class ReplayTest(unittest.TestCase):
         # A session that ends before it answers, and one that never reports its managed settings, get none either.
         (self.root / "does").write_text(json.dumps(right()), encoding="utf-8")
         here = {"PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"], "REPLAY_FIXTURE": str(self.root)}
-        for env, says in (({"REPLAY_SANDBOX": "broken"}, "it says null, of its managed settings nothing, and it ended "
+        for env, says in (({"REPLAY_SANDBOX": "broken"}, f"{unanswered}, of its managed settings nothing, and it ended "
                                                          "with exit code 1. The kit"),
                           ({"REPLAY_POLICY": "silent"}, "it says true, of its managed settings nothing. The kit")):
             with self.subTest(env), patch.object(replay, "START", 2), patch.dict(os.environ, {**here, **env}), \
                     self.assertRaisesRegex(replay.JobFailed, re.escape(says)):
                 replay.research(SKILL, "rounding", "sound", {}, self.root)
             self.assertEqual(list(self.root.glob("session-*")), [])
+        # Without a listener for its reports no session starts.
+        for path in self.root.glob("start-*"):
+            path.unlink()
+        with patch.object(replay, "ThreadingHTTPServer", side_effect=OSError("no address")), \
+                patch.dict(os.environ, here), self.assertRaisesRegex(
+                    replay.JobFailed, "^the runner could not listen on 127.0.0.1 for what the session reports: no address$"):
+            replay.research(SKILL, "rounding", "sound", {}, self.root)
+        self.assertEqual(list(self.root.glob("start-*")), [])
 
     def test_a_session_that_ends_or_changes_after_a_good_start_gives_no_result(self):
         # It reports a good start and ends at once with an error: nothing works on the request, and the job fails.
@@ -384,17 +426,20 @@ class ReplayTest(unittest.TestCase):
                          "session got no request)$")
         self.assertEqual(list(self.root.glob("session-*")), [])
         self.assertFalse((self.root / "results/dies/rounding-sound.json").exists())
-        # After a good start the session's own first event says otherwise of the sandbox, or does not say.
+        # After a good start the session's own `init` event says otherwise of the sandbox, does not say, or says a
+        # word where only true counts. The stream stays, and no result is kept.
         for sandbox, said in (("late", "the session said that it ran without the Bash sandbox"),
-                              ("mute", "the session did not say whether it ran with the Bash sandbox on")):
+                              ("mute", "the session did not say whether it ran with the Bash sandbox on"),
+                              ("odd", 'the session said of the Bash sandbox what the runner cannot read: "false"')):
             result = self.replay({}, "--only", "rounding-sound", label=sandbox, REPLAY_SANDBOX=sandbox)
             self.assertEqual(result.stdout.strip(), f"rounding-sound: {said}")
             self.assertEqual([path.name for path in (self.root / "results" / sandbox).iterdir()], ["rounding-sound.jsonl"])
-        # A policy arrives while the session works. Its commands have run, and the result is not kept.
+        # The runner receives a further report while the session works. Its commands have run, and the result is not kept.
         late = self.replay({}, "--only", "rounding-sound", label="policy", REPLAY_POLICY="late")
-        self.assertEqual(late.stdout.strip(), "rounding-sound: the session reported its managed settings again after its "
-                         'start ([{"trigger": "change", "helper.state": "none", "helper.applied": "none", "sources": '
-                         '["remote"]}]), so a policy may have applied while its commands ran')
+        self.assertEqual(late.stdout.strip(), "rounding-sound: the runner received a further report of the session's "
+                         'managed settings after its start ([{"trigger": "change", "helper.state": "none", '
+                         '"helper.applied": "none", "sources": ["remote"]}]), so a policy may have changed while its '
+                         "commands ran")
         self.assertEqual([path.name for path in (self.root / "results/policy").iterdir()], ["rounding-sound.jsonl"])
         # A session that stops without a result is no result.
         cut = self.replay({"rounding-sound": {**right()["rounding-sound"], "result": False}}, "--only", "rounding-sound", label="cut")
@@ -415,6 +460,12 @@ class ReplayTest(unittest.TestCase):
             self.assertEqual(replay.policies(delivery(**start, sources=sources)), [replay.UNMANAGED])
         for said in (delivery(**start, sources={"arrayValue": {"values": [text("file"), text("plist")]}}),
                      delivery(**start), delivery(**start, sources=text("")),
+                     # `values` that is no list, a list of something else than texts, and an array that is no object
+                     delivery(**start, sources={"arrayValue": {"values": ""}}),
+                     delivery(**start, sources={"arrayValue": {"values": {}}}),
+                     delivery(**start, sources={"arrayValue": {"values": [{"intValue": 1}]}}),
+                     delivery(**start, sources={"arrayValue": []}),
+                     delivery(**{**start, "helper.applied": {"boolValue": False}}, sources={"arrayValue": {"values": []}}),
                      delivery(**{**start, "helper.state": text("exit_nonzero")}, sources={"arrayValue": {"values": []}}),
                      delivery(**{**start, "trigger": text("change")}, sources={"arrayValue": {"values": []}}),
                      delivery(sources={"arrayValue": {"values": []}})):
@@ -422,6 +473,12 @@ class ReplayTest(unittest.TestCase):
             self.assertEqual(len(found), 1)
             self.assertNotEqual(found[0], replay.UNMANAGED)
         self.assertEqual(replay.policies({"resourceLogs": []}), [])
+        # An event that holds an attribute twice has no reading: the listener counts it as a report that says nothing.
+        twice = delivery(**start, sources={"arrayValue": {"values": [text("remote")]}})
+        twice["resourceLogs"][0]["scopeLogs"][0]["logRecords"][1]["attributes"].append(
+            {"key": "managed_settings.sources", "value": {"arrayValue": {"values": []}}})
+        with self.assertRaisesRegex(ValueError, "stands twice"):
+            replay.policies(twice)
 
     def test_a_planted_gap_must_stay_open(self):
         for name, words in (("rounding-planted", "desks"), ("retention-planted", "v1")):
