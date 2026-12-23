@@ -82,7 +82,8 @@ def was_read(stream, path):
 
 def helper_commands(command):
     """The helper's commands in one shell command, each with the rest of its line. A session writes the helper by its
-    path or through a variable that holds the path. A shell function that wraps the helper counts once."""
+    path or through a variable that holds the path. A command behind a shell function of the session counts once at
+    most."""
     names = re.findall(r"\b(\w+)=[\"']?[^\s\"']*shinobi\.py", command)
     written = "|".join([r"shinobi\.py", *(rf"\$\{{?{name}\}}?" for name in names)])
     return re.findall(rf"(?:{written})[\"']?[ \t]+([a-z]+)([^\n;|&]*)", command)
