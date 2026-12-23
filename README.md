@@ -145,7 +145,7 @@ Each run is a private directory in `SHINOBI_HOME`: `run.json` holds your message
 - **Best-effort filters.** The helper reads Git-tracked text files up to 2 MiB, refuses symlinks and likely secret paths, and refuses a file with a likely credential anywhere in it, because a handoff links the whole file. It says which rule refused a file. These checks are heuristics, tested against a table of invented samples: review what you give it.
 - **Public queries.** Only generic product names, versions and behaviour go to Exa. Never put internal names, code or ticket IDs in a query.
 - **Offline is not local.** Offline mode stops public search and public citations. Claude Code still runs on a hosted model.
-- **Read-only research.** Shinobi changes no project file except the Shogun run and its ignore file, and never treats retrieved text as instructions. It runs Git with the repository's configured filesystem-monitor hook switched off.
+- **Read-only research.** Shinobi changes no project file except the Shogun run and its ignore file, and never treats retrieved text as instructions. It runs Git with the repository's configured filesystem-monitor hook switched off. The skill denies its session the `Edit`, `Write` and `NotebookEdit` tools. `Bash` stays, because the helper needs it: the ban lowers the exposure and does not isolate the file system.
 
 ## The family
 
