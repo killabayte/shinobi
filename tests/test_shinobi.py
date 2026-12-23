@@ -496,7 +496,7 @@ class Research(unittest.TestCase):
         head = (ROOT / "skills/shinobi/SKILL.md").read_text(encoding="utf-8").split("---")[1]
         for line in ("model: claude-opus-5-6", "effort: high",
                      "disallowed-tools: Edit Write NotebookEdit Agent WebSearch"):
-            self.assertIn(line, head)
+            self.assertIn(line, head.splitlines())  # the whole line: a tool added to it must show here
 
     def test_failed_handoff_leaves_nothing(self):
         helper = self.base / "shogun.py"
