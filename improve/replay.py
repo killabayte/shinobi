@@ -13,9 +13,9 @@ runner approves every shell command of the session and asks Claude Code to run e
 unsandboxed retry. A session gets its request only after it has reported, while it waited for input, that the
 sandbox is on, that no managed source delivers a policy and that no policy helper applies. improve/README.md says
 what the sandbox was measured to stop, what it leaves open and what these reports do not show. Results go to the
-git-ignored improve/private/replay/<label>/. A new result
-holds the Claude Code version that made it. A repeated command makes only the calls that have no result yet, so an
-independent repetition needs another label. The figures after each result are measurements, not expectations.
+git-ignored improve/private/replay/<label>/. A new result holds the Claude Code version that made it. A repeated
+command makes only the calls that have no result yet, so an independent repetition needs another label. The figures
+after each result are measurements, not expectations.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
