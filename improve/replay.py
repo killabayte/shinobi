@@ -112,9 +112,10 @@ def sandbox_on(stream):
 def policies(data):
     """What the `managed_settings_resolved` events in one delivery of Claude Code's log events say, each as the four
     values that UNMANAGED names. A value counts only in its documented encoding: a text as `stringValue`, and the
-    sources as `arrayValue` with a list of such texts in `values`, which the encoding leaves out when the list is
-    empty. A value in any other form is None, or None in the list, and so equals nothing in UNMANAGED. An event that
-    holds an attribute twice has no reading, and neither has a delivery in another form: both raise."""
+    sources as `arrayValue` with a list of such texts in `values`. A value in any other form is None, or None in the
+    list, and so equals nothing in UNMANAGED. The encoding may omit `values` when the list is empty. A repeated
+    attribute in a matching event raises, as does a delivery whose records cannot be read. A readable delivery with
+    no matching event returns an empty list and contributes no report."""
     def said_text(value):
         word = value.get("stringValue") if isinstance(value, dict) else None
         return word if isinstance(word, str) else None
@@ -306,7 +307,8 @@ def session(command, project, env, prompt):
     report lists the commands that are excluded from the sandbox or says whether a retry outside it is allowed. That
     the settings in force are the runner's own is an inference from the two reports, from the settings sources that
     the runner selects and from the invented projects, which hold no settings file. Any other answer, none within
-    about START seconds, or a session that has ended raises before the prompt is sent.
+    about START seconds, a session that has ended, or output that the runner could not read by then raises before
+    the prompt is sent.
 
     Returns the exit code, the events, what went to stderr, what the listener received of the session's managed
     settings after its start, and why the output could not be read to its end, if so. After a further report a
@@ -378,15 +380,19 @@ def session(command, project, env, prompt):
             while not reports.found and process.poll() is None and time.monotonic() < until:
                 time.sleep(0.05)
             policy = list(reports.found)
-            if sandbox is not True or policy != [UNMANAGED] or process.poll() is not None:
+            reported = sandbox is True and policy == [UNMANAGED]
+            # A reader that has failed by now would not see what the session does with its request.
+            if not reported or unread or process.poll() is not None:
                 raise JobFailed(
-                    "Claude Code did not report, before it got the request, that the Bash sandbox is on and that no "
-                    "managed settings apply. "
+                    (f"The runner could not read the session's output before sending the request ({unread[0]}). "
+                     if reported and unread else
+                     "Claude Code did not report, before it got the request, that the Bash sandbox is on and that no "
+                     "managed settings apply. ")
                     + (f"Of the sandbox it says {json.dumps(sandbox)}" if answered
                        else "It gave no successful answer to the runner's question about its start")
                     + f", of its managed settings {json.dumps(policy) if policy else 'nothing'}"
                     + ("" if process.poll() is None else f", and it ended with exit code {process.poll()}")
-                    + (f", and the runner could not read its output ({unread[0]})" if unread else "")
+                    + (f", and the runner could not read its output ({unread[0]})" if unread and not reported else "")
                     + ". The kit approves every shell command, so the session got no request")
             say({"type": "user", "message": {"role": "user", "content": prompt}})
             while (answer() or {"type": "result"}).get("type") != "result":
