@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "improve"))
 import replay
 
 CLAUDE = '''#!/usr/bin/env python3
-import json, os, re, subprocess, sys, urllib.request
+import json, os, re, subprocess, sys, time, urllib.request
 from pathlib import Path
 if sys.argv[1:] == ["--version"]:
     version = os.environ.get("REPLAY_VERSION", "9.8.7 (Claude Code)")
@@ -48,7 +48,7 @@ def report(trigger, sources=(), helper="none", applied="none"):
                                                   headers={"Content-Type": "application/json"})).read()
 
 # While it waits for input, the session reports its managed settings and answers the runner's `initialize`.
-if policy != "silent":
+if policy != "silent" and sandbox != "torn":
     report("startup", ["remote"] if policy == "remote" else [], *(("ok", "output") if policy == "helper" else ()))
 asked = json.loads(sys.stdin.readline())
 (base / f"start-{case}-{variant}").write_text(json.dumps(asked))
@@ -60,7 +60,18 @@ print(json.dumps({"type": "result" if sandbox == "result" else "control_response
         "sandbox_enabled": "true" if sandbox == "word" else sandbox != "off"})}}}))
 if sandbox == "dies":
     sys.exit("the session ended early")
+if sandbox == "torn":
+    # The runner's refusal of a question shows that it has read the answer above. Only then comes a byte that is no
+    # UTF-8, which ends the runner's reading, and after it the report of the managed settings, a good one.
+    print(json.dumps({"type": "control_request", "request_id": "early", "request": {"subtype": "can_use_tool"}}))
+    (base / f"early-{case}-{variant}").write_text(sys.stdin.readline())
+    sys.stdout.buffer.write(b"\\xff\\n")
+    sys.stdout.buffer.flush()
+    time.sleep(0.5)
+    report("startup")
 line = sys.stdin.readline()
+if sandbox == "torn":  # before anything is parsed: did the runner send a message or close the input?
+    (base / f"next-{case}-{variant}").write_text("a message" if line else "the end of the input")
 if not line:  # the runner closed the input and sent no request
     sys.exit()
 prompt = json.loads(line)["message"]["content"]
@@ -409,6 +420,18 @@ class ReplayTest(unittest.TestCase):
                     self.assertRaisesRegex(replay.JobFailed, re.escape(says)):
                 replay.research(SKILL, "rounding", "sound", {}, self.root)
             self.assertEqual(list(self.root.glob("session-*")), [])
+        # The session answers `initialize`, then the runner's reading of its output fails, and then the report of the
+        # managed settings comes in, a good one. Both reports are there, but nothing would read what the session does
+        # with a request, so it gets none: its next read is the end of its input.
+        torn = self.replay({}, "--only", "rounding-sound", label="torn", REPLAY_SANDBOX="torn")
+        self.assertEqual(torn.returncode, 1, torn.stdout + torn.stderr)
+        self.assertRegex(torn.stdout.strip(), "^rounding-sound: The runner could not read the session's output before "
+                         r"sending the request \(UnicodeDecodeError: [^\n]*\)\. Of the sandbox it says true, of its "
+                         "managed settings " + re.escape(clean) + r"\. The kit approves every shell command, so the "
+                         "session got no request$")
+        self.assertIn(replay.NOBODY, (self.root / "early-rounding-sound").read_text(encoding="utf-8"))
+        self.assertEqual((self.root / "next-rounding-sound").read_text(encoding="utf-8"), "the end of the input")
+        self.assertEqual([*self.root.glob("session-*"), *(self.root / "results/torn").iterdir()], [])
         # Without a listener for its reports no session starts.
         for path in self.root.glob("start-*"):
             path.unlink()
