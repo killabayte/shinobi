@@ -390,6 +390,7 @@ class ReplayTest(unittest.TestCase):
                 ("result", {"REPLAY_SANDBOX": "result"}, f"{unanswered}, of its managed settings {clean}."),
                 ("word", {"REPLAY_SANDBOX": "word"}, f'Of the sandbox it says "true", of its managed settings {clean}.')):
             with self.subTest(label):
+                (self.root / "start-rounding-sound").unlink(missing_ok=True)
                 result = self.replay({}, "--only", "rounding-sound", label=label, **env)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertEqual(result.stdout.strip(), "rounding-sound: Claude Code did not report, before it got the "
